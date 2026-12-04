@@ -2,7 +2,7 @@
  * 《潮蝕協議》行動端虛擬搖桿與觸控動作按鈕層
  * 採獨立 pointerId 追蹤，支援左手移動＋右手拖曳螢幕旋轉 3D 視角或點按跳躍／職業技能同時進行
  */
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IconJump, IconSkill } from './Icons';
 
 interface MobileControlsProps {
@@ -90,6 +90,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       // 忽略未捕獲狀態
     }
   };
+
+  useEffect(() => {
+    return () => {
+      onMove(0, 0);
+    };
+  }, [onMove]);
 
   const ready = skillCooldown <= 0;
 

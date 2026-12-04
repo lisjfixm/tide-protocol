@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * 《潮蝕協議》（Tide Erosion Protocol）主應用程式外殼
+ * 《潮蝕協議》（Tide Erosion Protocol）主應用程式外殼（v0.2.0）
  * 隔離 WebGL 掛載容器與 React HUD／整備層，確保 UI 更新絕不重建渲染器或重置角色位置
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,12 +17,22 @@ import type { ArmorSlot, ChestTier, DifficultyId, RunStatsSnapshot } from './gam
 import { TideGameEngine } from './game/engine/gameEngine';
 import type { ChestDropResult } from './game/logic/chestLoot';
 import {
+  applyLoadoutPreset,
+  autoEquipBestLoadout,
+  claimAllMilestones,
+  claimMilestone,
+  importProfileJson,
   loadProfile,
   openSupplyChest,
+  openSupplyChestsBatch,
+  resetProfile,
+  saveLoadoutPreset,
   saveProfile,
   selectOrUnlockClass,
   toggleEquipWeapon,
   unlockSkillNode,
+  upgradeAccessoryLevel,
+  upgradeArmorLevel,
   upgradeWeaponLevel,
   type MetaProfile,
 } from './game/logic/metaStore';
@@ -35,7 +45,6 @@ export default function App() {
   const profileRef = useRef<MetaProfile>(profile);
   const [snapshot, setSnapshot] = useState<RunStatsSnapshot | null>(null);
   const [metaTab, setMetaTab] = useState<MetaTab | null>(null);
-  const [muted, setMuted] = useState(false);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -52,7 +61,6 @@ export default function App() {
     });
   }, []);
 
-  // 僅於掛載時初始化一次 3D 引擎，絕不因 HUD 狀態變動而重建 Canvas
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
@@ -67,21 +75,45 @@ export default function App() {
           for (const [tier, amt] of Object.entries(res.chestsEarned) as [ChestTier, number][]) {
             nextChests[tier] = (nextChests[tier] ?? 0) + amt;
           }
-          const cleared = res.victory && !prev.clearedRegions.includes(res.regionId)
-            ? [...prev.clearedRegions, res.regionId]
-            : prev.clearedRegions;
+          const cleared =
+            res.victory && !prev.clearedRegions.includes(res.regionId)
+              ? [...prev.clearedRegions, res.regionId]
+              : prev.clearedRegions;
+          const prevNightmare = prev.lifetimeStats.clearedNightmareRegions ?? [];
+          const nextNightmare =
+            res.victory && res.difficulty === 'nightmare' && !prevNightmare.includes(res.regionId)
+              ? [...prevNightmare, res.regionId]
+              : prevNightmare;
 
+          const runEntry = {
+            regionId: res.regionId,
+            difficulty: res.difficulty,
+            wave: res.wave,
+            kills: res.kills,
+            damageDealt: res.damageDealt,
+            elapsedSec: res.elapsedSec,
+            victory: res.victory,
+            isEndless: Boolean(res.isEndless),
+            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          };
           return {
             ...prev,
             credits: prev.credits + res.creditsEarned,
             ownedChests: nextChests,
             clearedRegions: cleared,
+            recentRuns: [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10),
             lifetimeStats: {
+              ...prev.lifetimeStats,
               runs: prev.lifetimeStats.runs + 1,
               victories: prev.lifetimeStats.victories + (res.victory ? 1 : 0),
               totalKills: prev.lifetimeStats.totalKills + res.kills,
+              elitesKilled: (prev.lifetimeStats.elitesKilled ?? 0) + res.elitesKilled,
+              bossesKilled: (prev.lifetimeStats.bossesKilled ?? 0) + res.bossesKilled,
+              maxKillStreak: Math.max(prev.lifetimeStats.maxKillStreak ?? 0, res.maxKillStreak),
+              totalDamageDealt: (prev.lifetimeStats.totalDamageDealt ?? 0) + res.damageDealt,
               highestWave: Math.max(prev.lifetimeStats.highestWave, res.wave),
               totalCredits: prev.lifetimeStats.totalCredits + res.creditsEarned,
+              clearedNightmareRegions: nextNightmare,
             },
           };
         });
@@ -89,7 +121,6 @@ export default function App() {
     );
     engineRef.current = engine;
 
-    // 支援 ?autostart=1 直接跳過標題進場（方便自動化驗證與快速實測）
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
       engine.startRun();
@@ -103,7 +134,12 @@ export default function App() {
 
   const handleStart = useCallback(() => {
     setMetaTab(null);
-    engineRef.current?.startRun();
+    engineRef.current?.startRun(false);
+  }, []);
+
+  const handleStartSandbox = useCallback(() => {
+    setMetaTab(null);
+    engineRef.current?.startSandboxRun();
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -111,7 +147,7 @@ export default function App() {
     if (!engine) return;
     const next = !engine.sound.isMuted();
     engine.sound.setMuted(next);
-    setMuted(next);
+    setSnapshot((prev) => (prev ? { ...prev, muted: next } : prev));
   }, []);
 
   const handleToggleVistaDetail = useCallback(() => {
@@ -120,6 +156,14 @@ export default function App() {
       engineRef.current?.setHighDetailVista(nextVal);
       return { ...prev, highDetailVista: nextVal };
     });
+  }, [commitProfile]);
+
+  const handleToggleRadar = useCallback(() => {
+    commitProfile((prev) => ({ ...prev, showRadar: !prev.showRadar }));
+  }, [commitProfile]);
+
+  const handleToggleDamageNumbers = useCallback(() => {
+    commitProfile((prev) => ({ ...prev, showDamageNumbers: !prev.showDamageNumbers }));
   }, [commitProfile]);
 
   const handleToggleTouchControls = useCallback(() => {
@@ -167,6 +211,16 @@ export default function App() {
     [commitProfile],
   );
 
+  const handleUpgradeArmor = useCallback(
+    (armorId: string) => {
+      commitProfile((prev) => {
+        const res = upgradeArmorLevel(prev, armorId);
+        return res.ok ? res.profile : prev;
+      });
+    },
+    [commitProfile],
+  );
+
   const handleEquipAccessory = useCallback(
     (kind: 'amulet' | 'ring', id: string) => {
       commitProfile((prev) =>
@@ -174,6 +228,34 @@ export default function App() {
           ? { ...prev, equippedAmuletId: prev.equippedAmuletId === id ? null : id }
           : { ...prev, equippedRingId: prev.equippedRingId === id ? null : id },
       );
+    },
+    [commitProfile],
+  );
+
+  const handleUpgradeAccessory = useCallback(
+    (accessoryId: string) => {
+      commitProfile((prev) => {
+        const res = upgradeAccessoryLevel(prev, accessoryId);
+        return res.ok ? res.profile : prev;
+      });
+    },
+    [commitProfile],
+  );
+
+  const handleSavePreset = useCallback(
+    (slotIndex: number) => {
+      commitProfile((prev) => saveLoadoutPreset(prev, slotIndex));
+    },
+    [commitProfile],
+  );
+
+  const handleAutoEquipBest = useCallback(() => {
+    commitProfile((prev) => autoEquipBestLoadout(prev));
+  }, [commitProfile]);
+
+  const handleApplyPreset = useCallback(
+    (slotIndex: number) => {
+      commitProfile((prev) => applyLoadoutPreset(prev, slotIndex));
     },
     [commitProfile],
   );
@@ -204,9 +286,56 @@ export default function App() {
     profileRef.current = res.profile;
     saveProfile(res.profile);
     engineRef.current?.updateProfile(res.profile);
+    engineRef.current?.sound.playChestOpen();
     setProfile(res.profile);
     return res.drop;
   }, []);
+
+  const handleOpenChestBatch = useCallback((tier: ChestTier, count: number): ChestDropResult[] => {
+    const res = openSupplyChestsBatch(profileRef.current, tier, count);
+    if (!res.ok || res.drops.length === 0) return [];
+    profileRef.current = res.profile;
+    saveProfile(res.profile);
+    engineRef.current?.updateProfile(res.profile);
+    engineRef.current?.sound.playChestOpen();
+    setProfile(res.profile);
+    return res.drops;
+  }, []);
+
+  const handleClaimMilestone = useCallback(
+    (milestoneId: string) => {
+      commitProfile((prev) => {
+        const res = claimMilestone(prev, milestoneId);
+        return res.ok ? res.profile : prev;
+      });
+    },
+    [commitProfile],
+  );
+
+  const handleClaimAllMilestones = useCallback(() => {
+    commitProfile((prev) => {
+      const res = claimAllMilestones(prev);
+      return res.ok ? res.profile : prev;
+    });
+  }, [commitProfile]);
+
+  const handleImportProfile = useCallback(
+    (rawJson: string): { ok: boolean; reason?: string } => {
+      const res = importProfileJson(rawJson);
+      if (!res.ok || !res.profile) {
+        return { ok: false, reason: res.reason };
+      }
+      const next = res.profile;
+      commitProfile(() => next);
+      return { ok: true };
+    },
+    [commitProfile],
+  );
+
+  const handleResetProfile = useCallback(() => {
+    const fresh = resetProfile();
+    commitProfile(() => fresh);
+  }, [commitProfile]);
 
   const weaponLevels = Object.fromEntries(
     Object.entries(profile.ownedWeapons).map(([id, d]) => [id, d.level]),
@@ -216,25 +345,23 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0d1014]">
-      {/* 獨立 WebGL 畫布容器 */}
       <div
         ref={canvasMountRef}
         data-testid="game-canvas-mount"
         className="fixed inset-0 w-full h-full"
       />
 
-      {/* 主標題層（整備彈窗開啟時暫時隱去以保持焦點與視覺乾淨） */}
       {phase === 'title' && metaTab === null && (
         <TitleOverlay
           profile={profile}
           isMetaOpen={false}
           onStart={handleStart}
+          onStartSandbox={handleStartSandbox}
           onOpenMeta={(t) => setMetaTab(t)}
           onToggleVistaDetail={handleToggleVistaDetail}
         />
       )}
 
-      {/* 元進度整備中樞彈窗 */}
       {phase === 'title' && metaTab !== null && (
         <MetaHubModal
           initialTab={metaTab}
@@ -245,31 +372,46 @@ export default function App() {
           onToggleWeapon={handleToggleWeapon}
           onUpgradeWeapon={handleUpgradeWeapon}
           onEquipArmor={handleEquipArmor}
+          onUpgradeArmor={handleUpgradeArmor}
           onEquipAccessory={handleEquipAccessory}
+          onUpgradeAccessory={handleUpgradeAccessory}
           onSelectClass={handleSelectClass}
+          onSavePreset={handleSavePreset}
+          onApplyPreset={handleApplyPreset}
+          onAutoEquipBest={handleAutoEquipBest}
           onUnlockSkill={handleUnlockSkill}
           onOpenChest={handleOpenChest}
+          onOpenChestBatch={handleOpenChestBatch}
+          onClaimMilestone={handleClaimMilestone}
+          onClaimAllMilestones={handleClaimAllMilestones}
+          onImportProfile={handleImportProfile}
+          onResetProfile={handleResetProfile}
         />
       )}
 
-      {/* 戰鬥 HUD */}
       {snapshot && (phase === 'playing' || phase === 'levelup' || phase === 'paused') && (
         <CombatHUD
           snapshot={snapshot}
           activeClassId={profile.activeClassId}
           weaponLevels={weaponLevels}
-          muted={muted}
           highDetailVista={profile.highDetailVista}
           showTouchControls={showTouchControls}
+          showRadar={profile.showRadar}
+          showDamageNumbers={profile.showDamageNumbers}
           onToggleMute={handleToggleMute}
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
+          onToggleRadar={handleToggleRadar}
           onTogglePause={() => engineRef.current?.togglePause()}
           onRestart={handleStart}
+          onSandboxSpawn={(arch, elite) => engineRef.current?.sandboxSpawnUnit(arch, elite)}
+          onSandboxGrantModule={() => engineRef.current?.sandboxGrantModule()}
+          onSandboxClear={() => engineRef.current?.sandboxClearField()}
+          onSandboxSetWave={(w) => engineRef.current?.sandboxSetWave(w)}
+          onSandboxResetCooldowns={() => engineRef.current?.sandboxResetCooldowns()}
         />
       )}
 
-      {/* 行動端虛擬搖桿與動作觸控層（僅作戰中顯示） */}
       {snapshot && phase === 'playing' && showTouchControls && (
         <MobileControls
           skillName={(CLASS_MAP[profile.activeClassId] ?? CLASS_MAP.scavenger).skillName}
@@ -281,29 +423,37 @@ export default function App() {
         />
       )}
 
-      {/* 升級改造模組三選一彈窗 */}
       {snapshot && phase === 'levelup' && snapshot.pendingChoices && (
         <ModuleSelectModal
           level={snapshot.level}
           probeLuck={snapshot.currentStats.probeLuck}
           choices={snapshot.pendingChoices}
           currentStats={snapshot.currentStats}
+          activeWeaponIds={snapshot.activeWeaponIds}
           acquiredModules={snapshot.acquiredModules}
+          rerollsLeft={snapshot.rerollsLeft}
+          banishesLeft={snapshot.banishesLeft}
           onSelect={(cardId) => engineRef.current?.selectModuleChoice(cardId)}
+          onReroll={() => engineRef.current?.rerollModuleChoices()}
+          onBanish={(cardId) => engineRef.current?.banishModuleChoice(cardId)}
         />
       )}
 
-      {/* 暫停 / 勝利 / 失敗狀態彈窗 */}
       {snapshot && (phase === 'paused' || phase === 'victory' || phase === 'gameover') && (
         <StatusModal
           snapshot={snapshot}
           highDetailVista={profile.highDetailVista}
           showTouchControls={showTouchControls}
+          showRadar={profile.showRadar}
+          showDamageNumbers={profile.showDamageNumbers}
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
+          onToggleRadar={handleToggleRadar}
+          onToggleDamageNumbers={handleToggleDamageNumbers}
           onResume={() => engineRef.current?.togglePause()}
           onRestart={handleStart}
           onReturnTitle={() => engineRef.current?.returnToTitle()}
+          onContinueEndless={() => engineRef.current?.continueEndlessRun()}
         />
       )}
     </main>

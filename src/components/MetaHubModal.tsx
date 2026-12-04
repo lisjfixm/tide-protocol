@@ -1,16 +1,19 @@
 /**
- * 《潮蝕協議》元進度整備中樞彈窗（區域與難度 / 軍械與裝備 / 長期強化樹 / 補給箱）
- * 統籌四個專業戰術整備子介面，不遮擋戰鬥實機視場，全數連結真實持久化存檔
+ * 《潮蝕協議》元進度整備中樞彈窗（v0.2.0）
+ * 統籌五大專業戰術整備子介面：區域與難度 / 軍械與裝備 / 長期強化樹 / 補給箱 / 戰術檔案
  */
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { countClaimableMilestones } from '../game/data/milestones';
 import type { ArmorSlot, ChestTier, DifficultyId } from '../game/data/types';
 import type { ChestDropResult } from '../game/logic/chestLoot';
 import type { MetaProfile } from '../game/logic/metaStore';
 import { ArsenalPanel } from './ArsenalPanel';
+import { DossierPanel } from './DossierPanel';
 import {
   IconChest,
   IconClose,
   IconCredit,
+  IconDossier,
   IconMap,
   IconTree,
   IconWeapon,
@@ -29,10 +32,20 @@ interface MetaHubModalProps {
   onToggleWeapon: (weaponId: string) => void;
   onUpgradeWeapon: (weaponId: string) => void;
   onEquipArmor: (slot: ArmorSlot, armorId: string) => void;
+  onUpgradeArmor: (armorId: string) => void;
   onEquipAccessory: (kind: 'amulet' | 'ring', id: string) => void;
+  onUpgradeAccessory: (accessoryId: string) => void;
   onSelectClass: (classId: string) => void;
+  onSavePreset: (slotIndex: number) => void;
+  onApplyPreset: (slotIndex: number) => void;
+  onAutoEquipBest: () => void;
   onUnlockSkill: (nodeId: string) => void;
   onOpenChest: (tier: ChestTier, buy: boolean) => ChestDropResult | null;
+  onOpenChestBatch: (tier: ChestTier, count: number) => ChestDropResult[];
+  onClaimMilestone: (milestoneId: string) => void;
+  onClaimAllMilestones: () => void;
+  onImportProfile: (rawJson: string) => { ok: boolean; reason?: string };
+  onResetProfile: () => void;
 }
 
 export const MetaHubModal: React.FC<MetaHubModalProps> = ({
@@ -44,13 +57,35 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onToggleWeapon,
   onUpgradeWeapon,
   onEquipArmor,
+  onUpgradeArmor,
   onEquipAccessory,
+  onUpgradeAccessory,
   onSelectClass,
+  onSavePreset,
+  onApplyPreset,
+  onAutoEquipBest,
   onUnlockSkill,
   onOpenChest,
+  onOpenChestBatch,
+  onClaimMilestone,
+  onClaimAllMilestones,
+  onImportProfile,
+  onResetProfile,
 }) => {
   const [tab, setTab] = useState<MetaTab>(initialTab);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const totalChests = Object.values(profile.ownedChests).reduce((s, n) => s + n, 0);
+  const claimableCount = useMemo(() => countClaimableMilestones(profile), [profile]);
 
   return (
     <div
@@ -79,6 +114,15 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
               <IconChest className="w-4 h-4 shrink-0" />
               <span>補給箱 ({totalChests})</span>
             </TabButton>
+            <TabButton active={tab === 'dossier'} onClick={() => setTab('dossier')}>
+              <IconDossier className="w-4 h-4 shrink-0" />
+              <span>戰術檔案</span>
+              {claimableCount > 0 && (
+                <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 font-mono text-[10px] font-black leading-none">
+                  {claimableCount}
+                </span>
+              )}
+            </TabButton>
           </div>
 
           <div className="flex items-center gap-4 ml-auto">
@@ -99,7 +143,6 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
 
         {/* 主內容捲動工作區 */}
         <div className="flex-1 overflow-y-auto tactical-scroll p-4 sm:p-5">
-          {/* ==================== 頁籤 1：戰區作戰部署簡報 ==================== */}
           {tab === 'regions' && (
             <RegionSelectPanel
               profile={profile}
@@ -109,21 +152,24 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
             />
           )}
 
-          {/* ==================== 頁籤 2：軍械與裝備整備台 ==================== */}
           {tab === 'arsenal' && (
             <ArsenalPanel
               profile={profile}
               onToggleWeapon={onToggleWeapon}
               onUpgradeWeapon={onUpgradeWeapon}
               onEquipArmor={onEquipArmor}
+              onUpgradeArmor={onUpgradeArmor}
               onEquipAccessory={onEquipAccessory}
+              onUpgradeAccessory={onUpgradeAccessory}
               onSelectClass={onSelectClass}
+              onSavePreset={onSavePreset}
+              onApplyPreset={onApplyPreset}
+              onAutoEquipBest={onAutoEquipBest}
               onGoToChests={() => setTab('chests')}
               onGoToTree={() => setTab('tree')}
             />
           )}
 
-          {/* ==================== 頁籤 3：長期強化樹矩陣 ==================== */}
           {tab === 'tree' && (
             <SkillTreePanel
               profile={profile}
@@ -131,12 +177,22 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
             />
           )}
 
-          {/* ==================== 頁籤 4：補給箱解碼艙 ==================== */}
           {tab === 'chests' && (
             <SupplyChestPanel
               profile={profile}
               onOpenChest={onOpenChest}
+              onOpenChestBatch={onOpenChestBatch}
               onGoToArsenal={() => setTab('arsenal')}
+            />
+          )}
+
+          {tab === 'dossier' && (
+            <DossierPanel
+              profile={profile}
+              onClaimMilestone={onClaimMilestone}
+              onClaimAllMilestones={onClaimAllMilestones}
+              onImportProfile={onImportProfile}
+              onResetProfile={onResetProfile}
             />
           )}
         </div>

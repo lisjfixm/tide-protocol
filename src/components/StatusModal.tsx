@@ -1,34 +1,45 @@
 /**
- * 《潮蝕協議》專業戰術暫停／勝利／行動失敗結算報告彈窗
- * 呈現本局完整作戰數據、已裝載改造模組清單、即時視覺與觸控設定及回收收益結算
+ * 《潮蝕協議》專業戰術暫停／勝利／行動失敗結算報告彈窗（v0.2.0）
+ * 呈現本局完整作戰數據、武器傷害占比分析、連殺與精英統計、已裝載模組清單與即時設定
  */
 import React from 'react';
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
 import { RARITY_COLOR, type ChestTier, type RunStatsSnapshot } from '../game/data/types';
-import { IconCredit, IconEye, IconTouch } from './Icons';
+import { WEAPON_MAP } from '../game/data/weapons';
+import { IconCredit, IconEye, IconRadar, IconStats, IconTouch } from './Icons';
 import { CornerBrackets } from './TacticalGlyphs';
 
 interface StatusModalProps {
   snapshot: RunStatsSnapshot;
   highDetailVista: boolean;
   showTouchControls: boolean;
+  showRadar: boolean;
+  showDamageNumbers: boolean;
   onToggleVistaDetail: () => void;
   onToggleTouchControls: () => void;
+  onToggleRadar: () => void;
+  onToggleDamageNumbers: () => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnTitle: () => void;
+  onContinueEndless?: () => void;
 }
 
 export const StatusModal: React.FC<StatusModalProps> = ({
   snapshot,
   highDetailVista,
   showTouchControls,
+  showRadar,
+  showDamageNumbers,
   onToggleVistaDetail,
   onToggleTouchControls,
+  onToggleRadar,
+  onToggleDamageNumbers,
   onResume,
   onRestart,
   onReturnTitle,
+  onContinueEndless,
 }) => {
   const isPause = snapshot.phase === 'paused';
   const isVictory = snapshot.phase === 'victory';
@@ -48,6 +59,10 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   const mm = String(Math.floor(snapshot.elapsedSec / 60)).padStart(2, '0');
   const ss = String(snapshot.elapsedSec % 60).padStart(2, '0');
   const totalModStacks = snapshot.acquiredModules.reduce((s, m) => s + m.count, 0);
+  const totalWeaponDmg = Math.max(
+    1,
+    snapshot.weaponTelemetry.reduce((sum, w) => sum + w.damage, 0),
+  );
 
   return (
     <div
@@ -56,7 +71,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
       aria-label={title}
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-4"
     >
-      <div className="relative w-full max-w-[540px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll">
+      <div className="relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll">
         <CornerBrackets color={accentColor} />
         <div
           className="absolute top-0 left-0 right-0 h-[2px]"
@@ -82,13 +97,51 @@ export const StatusModal: React.FC<StatusModalProps> = ({
           <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
         </div>
 
-        {/* 本局戰術遙測指標（GDD 2.1.1.2） */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-[#0a0e14] border border-slate-800 p-3.5">
+        {/* 本局戰術遙測指標 */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-[#0a0e14] border border-slate-800 p-3.5">
           <MetricTile label="到達尸潮" value={`${snapshot.wave}/${snapshot.targetWaves}`} />
           <MetricTile label="擊殺感染者" value={snapshot.kills.toLocaleString()} />
+          <MetricTile label="最高連殺" value={`${snapshot.maxKillStreak}`} />
           <MetricTile label="造成傷害" value={snapshot.damageDealt.toLocaleString()} />
           <MetricTile label="承受傷害" value={snapshot.damageTaken.toLocaleString()} />
+          <MetricTile label="精英／首領" value={`${snapshot.elitesKilled} / ${snapshot.bossesKilled}`} />
         </div>
+
+        {/* 武器傷害占比分析條 */}
+        {snapshot.weaponTelemetry.some((w) => w.damage > 0) && (
+          <div className="bg-[#0a0e14] border border-slate-800 p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-slate-400 font-semibold">各武器傷害貢獻分析</span>
+              <span className="font-mono tabular-nums text-slate-500">傷害 / 占比 / 擊殺</span>
+            </div>
+            <div className="flex flex-col gap-2">
+              {snapshot.weaponTelemetry.map((item) => {
+                const def = WEAPON_MAP[item.weaponId];
+                if (!def) return null;
+                const pct = Math.min(100, (item.damage / totalWeaponDmg) * 100);
+                const color = RARITY_COLOR[def.rarity];
+                return (
+                  <div key={item.weaponId} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                      <span className="font-sans font-semibold" style={{ color }}>
+                        {def.name}
+                      </span>
+                      <span className="text-slate-300">
+                        {item.damage.toLocaleString()} ({pct.toFixed(0)}%) · {item.kills} 殺
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-slate-900 overflow-hidden">
+                      <div
+                        className="h-full"
+                        style={{ width: `${pct}%`, backgroundColor: color }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 已裝載局內改造模組摘要 */}
         {snapshot.acquiredModules.length > 0 && (
@@ -98,7 +151,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               <span className="font-mono tabular-nums text-slate-400">共 {totalModStacks} 層</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {snapshot.acquiredModules.slice(0, 10).map((m) => (
+              {snapshot.acquiredModules.slice(0, 12).map((m) => (
                 <span
                   key={m.cardId}
                   className="px-2 py-0.5 bg-[#121822] border text-[11px] font-medium text-slate-200 font-mono"
@@ -110,53 +163,56 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                   {m.count > 1 && <span className="text-slate-400 ml-1">×{m.count}</span>}
                 </span>
               ))}
-              {snapshot.acquiredModules.length > 10 && (
+              {snapshot.acquiredModules.length > 12 && (
                 <span className="px-2 py-0.5 text-[11px] text-slate-500 font-mono">
-                  +{snapshot.acquiredModules.length - 10} 項
+                  +{snapshot.acquiredModules.length - 12} 項
                 </span>
               )}
             </div>
           </div>
         )}
 
-        {/* 暫停快速設定：遠景細節與觸控操作開關 */}
+        {/* 暫停快速設定 */}
         {isPause && (
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <SettingToggle
+              icon={<IconEye active={highDetailVista} className={`w-4 h-4 ${highDetailVista ? 'text-red-400' : 'text-slate-500'}`} />}
+              label={isUrban ? '遠景高樓細節' : '地下氛圍細節'}
+              active={highDetailVista}
               onClick={onToggleVistaDetail}
-              className="w-full px-3.5 py-2.5 bg-[#0b1016] hover:bg-[#141c27] border border-slate-800 flex items-center justify-between text-xs cursor-pointer transition-colors"
-            >
-              <span className="flex items-center gap-2 text-slate-200">
-                <IconEye
-                  active={highDetailVista}
-                  className={`w-4 h-4 ${highDetailVista ? 'text-red-400' : 'text-slate-500'}`}
-                />
-                <span>
-                  {isUrban ? '遠景細節（高樓窗景剪影／灰霧氛圍）' : '遠景細節（地下結構與光暈氛圍）'}
-                </span>
-              </span>
-              <span className={`font-mono font-bold ${highDetailVista ? 'text-amber-400' : 'text-slate-500'}`}>
-                {highDetailVista ? '開啟' : '關閉'}
-              </span>
-            </button>
-            <button
-              type="button"
+            />
+            <SettingToggle
+              icon={<IconRadar className={`w-4 h-4 ${showRadar ? 'text-sky-400' : 'text-slate-500'}`} />}
+              label="戰術雷達 [N]"
+              active={showRadar}
+              onClick={onToggleRadar}
+            />
+            <SettingToggle
+              icon={<IconStats className={`w-4 h-4 ${showDamageNumbers ? 'text-amber-400' : 'text-slate-500'}`} />}
+              label="戰鬥浮字回饋"
+              active={showDamageNumbers}
+              onClick={onToggleDamageNumbers}
+            />
+            <SettingToggle
+              icon={<IconTouch className={`w-4 h-4 ${showTouchControls ? 'text-sky-400' : 'text-slate-500'}`} />}
+              label="觸控搖桿介面"
+              active={showTouchControls}
               onClick={onToggleTouchControls}
-              className="w-full px-3.5 py-2.5 bg-[#0b1016] hover:bg-[#141c27] border border-slate-800 flex items-center justify-between text-xs cursor-pointer transition-colors"
-            >
-              <span className="flex items-center gap-2 text-slate-200">
-                <IconTouch className={`w-4 h-4 ${showTouchControls ? 'text-sky-400' : 'text-slate-500'}`} />
-                <span>行動端虛擬搖桿與觸控按鈕</span>
-              </span>
-              <span className={`font-mono font-bold ${showTouchControls ? 'text-sky-400' : 'text-slate-500'}`}>
-                {showTouchControls ? '開啟' : '關閉'}
-              </span>
-            </button>
+            />
+            <div className="sm:col-span-2 bg-[#0a0e14] border border-slate-800/90 px-3 py-2 text-[10px] font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
+              <span><b className="text-slate-200">WASD</b> 移動</span>
+              <span><b className="text-slate-200">Space</b> 跳躍</span>
+              <span><b className="text-slate-200">Shift/Q</b> 職業技能</span>
+              <span><b className="text-slate-200">Tab</b> 屬性面板</span>
+              <span><b className="text-slate-200">N</b> 戰術雷達</span>
+              <span><b className="text-slate-200">C</b> 回正視角</span>
+              <span><b className="text-slate-200">M</b> 靜音</span>
+              <span><b className="text-slate-200">R</b> 重開／重骰</span>
+            </div>
           </div>
         )}
 
-        {/* 結算獎勵（勝利或撤離時顯示） */}
+        {/* 結算獎勵 */}
         {!isPause && snapshot.rewardSummary && (
           <div className="bg-[#141b25] border border-amber-500/45 p-3.5 flex flex-col gap-2 text-xs">
             <div className="flex items-center justify-between text-slate-400">
@@ -192,14 +248,26 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               繼續行動
             </button>
           ) : (
-            <button
-              type="button"
-              data-start="true"
-              onClick={onRestart}
-              className="w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
-            >
-              再次部署
-            </button>
+            <>
+              {isVictory && !snapshot.isEndless && onContinueEndless && (
+                <button
+                  type="button"
+                  data-testid="continue-endless-btn"
+                  onClick={onContinueEndless}
+                  className="w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+                >
+                  進入無盡超載尸潮（保留獎勵繼續挑戰）
+                </button>
+              )}
+              <button
+                type="button"
+                data-start="true"
+                onClick={onRestart}
+                className="w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+              >
+                再次部署
+              </button>
+            </>
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -232,9 +300,37 @@ function MetricTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
       <span className="text-[11px] text-slate-400">{label}</span>
-      <span className="font-mono tabular-nums text-base sm:text-lg font-bold text-slate-100 mt-0.5">
+      <span className="font-mono tabular-nums text-base font-bold text-slate-100 mt-0.5">
         {value}
       </span>
     </div>
+  );
+}
+
+function SettingToggle({
+  icon,
+  label,
+  active,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full px-3 py-2 bg-[#0b1016] hover:bg-[#141c27] border border-slate-800 flex items-center justify-between text-xs cursor-pointer transition-colors"
+    >
+      <span className="flex items-center gap-2 text-slate-200 truncate">
+        {icon}
+        <span className="truncate">{label}</span>
+      </span>
+      <span className={`font-mono font-bold shrink-0 ml-2 ${active ? 'text-amber-400' : 'text-slate-500'}`}>
+        {active ? '開' : '關'}
+      </span>
+    </button>
   );
 }

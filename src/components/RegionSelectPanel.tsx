@@ -210,6 +210,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
           {REGIONS.map((r) => {
             const active = r.id === selectedRegion.id;
             const cleared = profile.clearedRegions.includes(r.id);
+          const nightmareCleared = (profile.lifetimeStats.clearedNightmareRegions ?? []).includes(r.id);
             const isUrban = !r.palette.indoor;
             return (
               <button

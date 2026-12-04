@@ -30,6 +30,7 @@ import {
 interface SupplyChestPanelProps {
   profile: MetaProfile;
   onOpenChest: (tier: ChestTier, buy: boolean) => ChestDropResult | null;
+  onOpenChestBatch: (tier: ChestTier, count: number) => ChestDropResult[];
   onGoToArsenal: () => void;
 }
 
@@ -69,6 +70,7 @@ function describeDropStats(drop: ChestDropResult): string {
 export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
   profile,
   onOpenChest,
+  onOpenChestBatch,
   onGoToArsenal,
 }) => {
   const [selectedTier, setSelectedTier] = useState<ChestTier>(() => {
@@ -91,6 +93,50 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
   const chestDef = SUPPLY_CHESTS[selectedTier];
   const ownedCount = profile.ownedChests[selectedTier] ?? 0;
   const tierColor = RARITY_COLOR[selectedTier];
+
+  const triggerBatchOpen = () => {
+    setFeedbackMsg(null);
+    const batchCount = Math.min(5, ownedCount);
+    if (batchCount <= 0) {
+      setFeedbackMsg('目前沒有此階補給箱庫存。');
+      return;
+    }
+    const prevOwnedWeapons = { ...profile.ownedWeapons };
+    const prevOwnedArmors = { ...profile.ownedArmors };
+    const prevOwnedAcc = { ...profile.ownedAccessories };
+
+    const drops = onOpenChestBatch(selectedTier, batchCount);
+    if (drops.length === 0) return;
+
+    const entries: DropLogEntry[] = drops.map((drop) => {
+      const wasOwned =
+        drop.kind === 'weapon'
+          ? Boolean(prevOwnedWeapons[drop.id])
+          : drop.kind === 'armor'
+            ? Boolean(prevOwnedArmors[drop.id])
+            : Boolean(prevOwnedAcc[drop.id]);
+      if (drop.kind === 'weapon') prevOwnedWeapons[drop.id] = { level: 1, copies: 1 };
+      else if (drop.kind === 'armor') prevOwnedArmors[drop.id] = { level: 1, copies: 1 };
+      else prevOwnedAcc[drop.id] = { level: 1, copies: 1 };
+      seqRef.current += 1;
+      return {
+        key: seqRef.current,
+        drop,
+        isNew: !wasOwned,
+        tier: selectedTier,
+      };
+    });
+
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    setDecrypting(true);
+    setLatestEntry(null);
+    timerRef.current = window.setTimeout(() => {
+      setDecrypting(false);
+      setLatestEntry(entries[entries.length - 1] ?? null);
+      setHistory((prev) => [...entries.reverse(), ...prev].slice(0, 12));
+      timerRef.current = null;
+    }, 260);
+  };
 
   const triggerOpen = (buy: boolean) => {
     setFeedbackMsg(null);
@@ -346,6 +392,17 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
               >
                 {chestDef.costCR.toLocaleString()} CR 購買並開啟
               </button>
+              {ownedCount >= 2 && (
+                <button
+                  type="button"
+                  data-testid="open-batch-chest"
+                  disabled={decrypting}
+                  onClick={triggerBatchOpen}
+                  className="sm:col-span-2 py-2.5 px-4 text-xs font-bold bg-[#142334] hover:bg-[#1c324a] border border-sky-500/70 text-sky-200 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  一鍵連開庫存 ×{Math.min(5, ownedCount)}
+                </button>
+              )}
             </div>
           </div>
         </div>

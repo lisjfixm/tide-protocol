@@ -1,6 +1,6 @@
 # 潮蚀协议 · Tide Erosion Protocol
 
-僵尸末世尸潮生存动作 RPG 实机原型。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
+僵尸末世尸潮生存动作 RPG 实机原型（v1.2.0）。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
 
 ## 本地运行
 
@@ -13,7 +13,7 @@ npm run dev      # 端口 3000
 
 ```bash
 npm run lint    # tsc --noEmit
-npm test        # rules 规则测试（node:test + tsx）
+npm test        # 规则测试（node:test + tsx）
 npm run build   # 生产构建
 ```
 
@@ -22,12 +22,11 @@ npm run build   # 生产构建
 ```
 src/
   App.tsx                     # 顶层挂载与流程编排
-  components/                 # HUD、面板与弹窗（战区选择、模块抽取、技能树、补给箱等）
+  components/                 # HUD、战术雷达、战区选择、模块抽取、技能树、补给箱、战术档案
   game/
-    data/                     # 区域、武器、装备、模块、技能树、类型定义（口径对齐 GDD）
+    data/                     # 区域、武器、装备、模块、技能树、里程碑、类型定义（口径对齐 GDD）
     engine/                   # 渲染器、场景搭建、模型、纹理、粒子池、输入、音频、主引擎
-    logic/                    # 物理、抽池、掉落、元进度、属性、技能树布局、规则测试
-public/assets/aistudio/      # 运行期文案 / GDD 文本资产
+    logic/                    # 物理、抽池、掉落、元进度与存档、属性、配装诊断、技能树布局、规则测试
 ```
 
 ## 开发口径

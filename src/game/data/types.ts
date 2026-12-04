@@ -453,14 +453,32 @@ export interface RunStatsSnapshot {
   runCredits: number;
   classSkillCooldown: number;
   classSkillMaxCooldown: number;
+  muted: boolean;
+  isSandbox: boolean;
+  isEndless: boolean;
+  recentDps: number;
+  elitesKilled: number;
+  bossesKilled: number;
+  killStreak: number;
+  maxKillStreak: number;
+  rerollsLeft: number;
+  banishesLeft: number;
+  hitEdgeSide: 'top' | 'bottom' | 'left' | 'right' | null;
   bossActive: {
     name: string;
     hp: number;
     maxHp: number;
+    enraged?: boolean;
+    count?: number;
   } | null;
   hazardWarning: string | null;
   waveBanner: string | null;
+  activeSupplyPod: { progress: number; kindLabel: string } | null;
   activeWeaponIds: string[];
+  weaponCooldownProgress: Record<string, number>;
+  weaponTelemetry: WeaponTelemetryItem[];
+  combatPopups: CombatPopupItem[];
+  radar: RadarSnapshot | null;
   acquiredModules: { cardId: string; name: string; rarity: ModuleRarity; count: number }[];
   pendingChoices: ModuleCardDef[] | null;
   currentStats: PlayerStats;
@@ -470,4 +488,61 @@ export interface RunStatsSnapshot {
     chestsEarned: Partial<Record<ChestTier, number>>;
     victory: boolean;
   };
+}
+
+export interface WeaponTelemetryItem {
+  weaponId: string;
+  damage: number;
+  kills: number;
+}
+
+export interface CombatPopupItem {
+  id: number;
+  text: string;
+  kind: 'crit' | 'normal' | 'evade' | 'heal' | 'thorns' | 'revive' | 'elite';
+  /** 螢幕標準化座標 0..100 (%) */
+  sx: number;
+  sy: number;
+  age: number;
+}
+
+export interface RadarEntityDot {
+  x: number;
+  z: number;
+  kind: 'enemy' | 'elite' | 'boss' | 'xp' | 'cr' | 'heart' | 'supply_pod';
+}
+
+export interface RadarObstacleBox {
+  x: number;
+  z: number;
+  halfW: number;
+  halfD: number;
+}
+
+export interface RadarSnapshot {
+  px: number;
+  pz: number;
+  pYaw: number;
+  cameraYaw: number;
+  halfW: number;
+  halfD: number;
+  obstacles: RadarObstacleBox[];
+  entities: RadarEntityDot[];
+}
+
+export type MilestoneCategory =
+  | 'combat'
+  | 'regions'
+  | 'arsenal'
+  | 'gear'
+  | 'growth'
+  | 'mastery';
+
+export interface MilestoneDef {
+  id: string;
+  category: MilestoneCategory;
+  title: string;
+  description: string;
+  target: number;
+  rewardCR: number;
 }

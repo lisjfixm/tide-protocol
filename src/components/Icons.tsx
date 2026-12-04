@@ -230,3 +230,68 @@ export function IconSkill({ className = 'w-5 h-5' }: { className?: string }) {
     </svg>
   );
 }
+
+export function IconRadar({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4.5" strokeOpacity="0.6" />
+      <line x1="12" y1="12" x2="18.2" y2="6.2" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconDossier({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <path d="M5 4h10l4 4v12H5V4z" fill="currentColor" fillOpacity="0.14" />
+      <polyline points="15 4 15 8 19 8" />
+      <line x1="8" y1="12" x2="16" y2="12" />
+      <line x1="8" y1="16" x2="14" y2="16" />
+    </svg>
+  );
+}
+
+export function IconReroll({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <path d="M3 12a9 9 0 0 1 15.36-6.36L21 8" />
+      <polyline points="21 3 21 8 16 8" />
+      <path d="M21 12a9 9 0 0 1-15.36 6.36L3 16" />
+      <polyline points="3 21 3 16 8 16" />
+    </svg>
+  );
+}
+
+export function IconDownload({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <path d="M12 4v11" />
+      <polyline points="7 11 12 16 17 11" />
+      <line x1="5" y1="20" x2="19" y2="20" />
+    </svg>
+  );
+}
+
+export function IconUpload({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <path d="M12 16V5" />
+      <polyline points="7 9 12 4 17 9" />
+      <line x1="5" y1="20" x2="19" y2="20" />
+    </svg>
+  );
+}
+
+export function IconTrophy({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" className={className} aria-hidden="true">
+      <path d="M7 4h10v6a5 5 0 0 1-10 0V4z" fill="currentColor" fillOpacity="0.16" />
+      <path d="M7 6H4v2a3 3 0 0 0 3 3" />
+      <path d="M17 6h3v2a3 3 0 0 1-3 3" />
+      <line x1="12" y1="15" x2="12" y2="19" />
+      <line x1="8" y1="20" x2="16" y2="20" />
+    </svg>
+  );
+}

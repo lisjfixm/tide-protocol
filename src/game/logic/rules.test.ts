@@ -5,7 +5,24 @@ import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
 import { computeTierWeights, getCardIntraWeight, rollModuleChoices } from './modulePool';
 import { computeRunRewards, rollSupplyChest } from './chestLoot';
-import { createInitialProfile, openSupplyChest, toggleEquipWeapon, unlockSkillNode } from './metaStore';
+import {
+  applyLoadoutPreset,
+  autoEquipBestLoadout,
+  claimAllMilestones,
+  claimMilestone,
+  createInitialProfile,
+  exportProfileJson,
+  importProfileJson,
+  openSupplyChest,
+  openSupplyChestsBatch,
+  saveLoadoutPreset,
+  toggleEquipWeapon,
+  unlockSkillNode,
+  upgradeAccessoryLevel,
+  upgradeArmorLevel,
+} from './metaStore';
+import { evaluateMilestones, MILESTONES } from '../data/milestones';
+import { evaluateLoadout } from './loadoutAdvisor';
 import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
@@ -298,3 +315,186 @@ test('Skyscraper urban vista appears strictly in surface city regions and never 
 });
 
 
+
+test('GDD 10.1-10.3 armor and accessory upgrades enforce CR, copies, and max level caps', () => {
+  const p0 = createInitialProfile();
+  // rusted_chest starts at Lv.1 with 1 copy; needs 2 copies and 0 CR for Lv.2
+  assert.equal(upgradeArmorLevel(p0, 'rusted_chest').ok, false);
+
+  const pWithCopies = {
+    ...p0,
+    credits: 100,
+    ownedArmors: { rusted_chest: { level: 1, copies: 2 } },
+    ownedAccessories: { rusted_amulet: { level: 1, copies: 2 } },
+  };
+
+  const armRes = upgradeArmorLevel(pWithCopies, 'rusted_chest');
+  assert.equal(armRes.ok, true);
+  assert.equal(armRes.profile.ownedArmors.rusted_chest.level, 2);
+  assert.equal(armRes.profile.ownedArmors.rusted_chest.copies, 0);
+  assert.equal(armRes.profile.credits, 100); // rusted_chest Lv.1->2 upgradeCR is 0
+
+  const accRes = upgradeAccessoryLevel(armRes.profile, 'rusted_amulet');
+  assert.equal(accRes.ok, true);
+  assert.equal(accRes.profile.ownedAccessories.rusted_amulet.level, 2);
+  assert.equal(accRes.profile.ownedAccessories.rusted_amulet.copies, 0);
+  assert.equal(accRes.profile.credits, 90); // rusted_amulet Lv.1->2 upgradeCR is 10
+
+  // Max level guard
+  const maxArmorProfile = {
+    ...p0,
+    credits: 99999,
+    ownedArmors: { rusted_chest: { level: 6, copies: 99 } },
+  };
+  assert.equal(upgradeArmorLevel(maxArmorProfile, 'rusted_chest').ok, false);
+});
+
+test('96 tactical milestones have unique IDs, accurate evaluation, and prevent double claiming', () => {
+  assert.equal(MILESTONES.length, 96);
+  const uniqueIds = new Set(MILESTONES.map((m) => m.id));
+  assert.equal(uniqueIds.size, 96);
+
+  const p0 = createInitialProfile();
+  const progressed = {
+    ...p0,
+    lifetimeStats: {
+      ...p0.lifetimeStats,
+      runs: 1,
+      totalKills: 55,
+      elitesKilled: 2,
+    },
+  };
+  const evaluated = evaluateMilestones(progressed);
+  const k10 = evaluated.find((m) => m.id === 'c_kills_10')!;
+  const k50 = evaluated.find((m) => m.id === 'c_kills_50')!;
+  const k150 = evaluated.find((m) => m.id === 'c_kills_150')!;
+  assert.equal(k10.claimable, true);
+  assert.equal(k50.claimable, true);
+  assert.equal(k150.claimable, false);
+
+  const claimOne = claimMilestone(progressed, 'c_kills_10');
+  assert.equal(claimOne.ok, true);
+  assert.equal(claimOne.profile.credits, progressed.credits + k10.rewardCR);
+  // Cannot claim same milestone twice
+  assert.equal(claimMilestone(claimOne.profile, 'c_kills_10').ok, false);
+
+  // Claim all remaining claimable milestones
+  const claimAll = claimAllMilestones(claimOne.profile);
+  assert.equal(claimAll.ok, true);
+  assert.ok(claimAll.count >= 3);
+  assert.equal(claimAllMilestones(claimAll.profile).ok, false);
+});
+
+test('Profile JSON export/import round-trips cleanly and rejects corrupted payloads', () => {
+  const p0 = createInitialProfile();
+  const mutated = {
+    ...p0,
+    credits: 1234,
+    clearedRegions: ['outskirts_line'],
+  };
+  const raw = exportProfileJson(mutated);
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.profile?.credits, 1234);
+  assert.deepEqual(imported.profile?.clearedRegions, ['outskirts_line']);
+
+  // Reject malformed JSON and missing required fields
+  assert.equal(importProfileJson('{invalid json').ok, false);
+  assert.equal(importProfileJson('{"foo":"bar"}').ok, false);
+});
+
+test('Batch supply chest opening consumes exact stock and records chestsOpened', () => {
+  const p0 = createInitialProfile();
+  const pWith5 = {
+    ...p0,
+    ownedChests: { ...p0.ownedChests, common: 5 },
+  };
+  const res = openSupplyChestsBatch(pWith5, 'common', 3, () => 0.2);
+  assert.equal(res.ok, true);
+  assert.equal(res.drops.length, 3);
+  assert.equal(res.profile.ownedChests.common, 2);
+  assert.equal(res.profile.lifetimeStats.chestsOpened, p0.lifetimeStats.chestsOpened + 3);
+});
+
+test('Loadout grading advisor evaluates starter vs upgraded gear accurately', () => {
+  const p0 = createInitialProfile();
+  const baseEval = evaluateLoadout(p0);
+  assert.ok(baseEval.score >= 0 && baseEval.score <= 100);
+  assert.ok(baseEval.suggestions.length >= 1);
+
+  const upgraded = {
+    ...p0,
+    unlockedSkillIds: ['core_hub', 'dmg_1', 'dmg_2', 'slot_4', 'sys_grading', 'sys_sandbox'],
+    ownedWeapons: {
+      ...p0.ownedWeapons,
+      standard_blade: { level: 8, copies: 1 },
+      rail_bow: { level: 8, copies: 1 },
+      pyro_staff: { level: 8, copies: 1 },
+    },
+    equippedWeaponIds: ['standard_blade', 'rail_bow', 'pyro_staff'],
+  };
+  const upEval = evaluateLoadout(upgraded);
+  assert.ok(upEval.score > baseEval.score);
+  assert.ok(upEval.offenseScore >= baseEval.offenseScore);
+});
+
+test('Loadout presets save and apply cleanly while respecting owned gear and weapon slot caps', () => {
+  const p0 = createInitialProfile();
+  const saved = saveLoadoutPreset(p0, 0, '外圍速刷');
+  assert.equal(saved.loadoutPresets[0]?.name, '外圍速刷');
+  assert.deepEqual(saved.loadoutPresets[0]?.equippedWeaponIds, ['standard_blade', 'rail_bow']);
+
+  // Mutate active loadout then restore preset 0
+  const mutated = toggleEquipWeapon(saved, 'rail_bow');
+  assert.deepEqual(mutated.equippedWeaponIds, ['standard_blade']);
+
+  const restored = applyLoadoutPreset(mutated, 0);
+  assert.deepEqual(restored.equippedWeaponIds, ['standard_blade', 'rail_bow']);
+});
+
+test('autoEquipBestLoadout selects highest power owned weapons, armors, and accessories within slot caps', () => {
+  const p0 = createInitialProfile();
+  const rich = {
+    ...p0,
+    ownedWeapons: {
+      standard_blade: { level: 1, copies: 1 },
+      rail_bow: { level: 1, copies: 1 },
+      pyro_staff: { level: 5, copies: 1 },
+      arc_staff: { level: 4, copies: 1 },
+    },
+    ownedArmors: {
+      rusted_chest: { level: 1, copies: 1 },
+      diamond_chest: { level: 2, copies: 1 },
+      gold_helmet: { level: 1, copies: 1 },
+    },
+    ownedAccessories: {
+      rusted_amulet: { level: 1, copies: 1 },
+      diamond_amulet: { level: 1, copies: 1 },
+      gold_ring: { level: 2, copies: 1 },
+    },
+  };
+  const best = autoEquipBestLoadout(rich);
+  assert.equal(best.equippedWeaponIds.length, 3);
+  assert.equal(best.equippedArmor.chest, 'diamond_chest');
+  assert.equal(best.equippedArmor.helmet, 'gold_helmet');
+  assert.equal(best.equippedAmuletId, 'diamond_amulet');
+  assert.equal(best.equippedRingId, 'gold_ring');
+});
+
+test('Banished module cards are permanently excluded from Appendix A module rolls', () => {
+  const banished = new Set(['common_damageMult', 'common_armor']);
+  const state = {
+    level: 5,
+    stats: BASE_PLAYER_STATS,
+    acquiredModules: {},
+    disabledCardIds: banished,
+    missesSinceAdvanced: 0,
+    missesSinceElite: 0,
+  };
+  for (let i = 0; i < 20; i++) {
+    const rolled = rollModuleChoices(state, 3, () => ((i * 37 + 13) % 100) / 100);
+    for (const c of rolled.choices) {
+      assert.equal(banished.has(c.id), false);
+    }
+  }
+});

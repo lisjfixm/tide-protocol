@@ -1,0 +1,135 @@
+/**
+ * 《潮蝕協議》純向量 SVG 戰術雷達（固定角落、不佔用中央視場，可按 N 或按鈕即時收合）
+ */
+import React from 'react';
+import type { RadarSnapshot } from '../game/data/types';
+
+interface TacticalRadarProps {
+  radar: RadarSnapshot;
+  showTouchControls: boolean;
+}
+
+export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, showTouchControls }) => {
+  const size = 126;
+  const pad = 10;
+  const inner = size - pad * 2;
+  const spanX = Math.max(12, radar.halfW * 2);
+  const spanZ = Math.max(12, radar.halfD * 2);
+
+  const mapX = (wx: number) => pad + ((wx + radar.halfW) / spanX) * inner;
+  const mapY = (wz: number) => pad + ((wz + radar.halfD) / spanZ) * inner;
+
+  const px = Math.max(pad, Math.min(size - pad, mapX(radar.px)));
+  const py = Math.max(pad, Math.min(size - pad, mapY(radar.pz)));
+
+  // 玩家朝向指示箭頭
+  const dirX = Math.sin(radar.pYaw) * 9;
+  const dirY = Math.cos(radar.pYaw) * 9;
+
+  return (
+    <div
+      className={`fixed pointer-events-none bg-[#0a0e14]/88 border border-slate-700/80 shadow-lg ${
+        showTouchControls
+          ? 'hidden md:block bottom-4 right-4'
+          : 'bottom-3 right-3 sm:bottom-4 sm:right-4'
+      }`}
+      aria-label="戰術雷達"
+    >
+      <div className="px-2 py-0.5 border-b border-slate-800/90 flex items-center justify-between text-[9px] font-mono text-slate-400">
+        <span>RADAR</span>
+        <span>[N]</span>
+      </div>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="block"
+      >
+        {/* 邊界警戒框 */}
+        <rect
+          x={pad}
+          y={pad}
+          width={inner}
+          height={inner}
+          fill="#0d121a"
+          stroke="rgba(245,158,11,0.38)"
+          strokeWidth="1"
+          strokeDasharray="3 2"
+        />
+        {/* 十字校準線 */}
+        <line x1={size / 2} y1={pad} x2={size / 2} y2={size - pad} stroke="rgba(148,163,184,0.12)" strokeWidth="1" />
+        <line x1={pad} y1={size / 2} x2={size - pad} y2={size / 2} stroke="rgba(148,163,184,0.12)" strokeWidth="1" />
+
+        {/* 場內掩體 */}
+        {radar.obstacles.map((ob, idx) => {
+          const ox = mapX(ob.x - ob.halfW);
+          const oy = mapY(ob.z - ob.halfD);
+          const ow = Math.max(2, (ob.halfW * 2 / spanX) * inner);
+          const oh = Math.max(2, (ob.halfD * 2 / spanZ) * inner);
+          return (
+            <rect
+              key={idx}
+              x={ox}
+              y={oy}
+              width={ow}
+              height={oh}
+              fill="rgba(100,116,139,0.45)"
+            />
+          );
+        })}
+
+        {/* 掉落物與感染者分級光點 */}
+        {radar.entities.map((ent, idx) => {
+          const ex = mapX(ent.x);
+          const ey = mapY(ent.z);
+          if (ex < 2 || ex > size - 2 || ey < 2 || ey > size - 2) return null;
+          if (ent.kind === 'supply_pod') {
+            return (
+              <polygon
+                key={idx}
+                points={`${ex},${ey - 4} ${ex + 4},${ey} ${ex},${ey + 4} ${ex - 4},${ey}`}
+                fill="#22d3ee"
+                stroke="#ecfeff"
+                strokeWidth="0.9"
+              />
+            );
+          }
+          if (ent.kind === 'boss') {
+            return (
+              <g key={idx}>
+                <circle cx={ex} cy={ey} r={4.2} fill="none" stroke="#ef4444" strokeWidth="1.2" />
+                <circle cx={ex} cy={ey} r={2.2} fill="#ef4444" />
+              </g>
+            );
+          }
+          if (ent.kind === 'elite') {
+            return <circle key={idx} cx={ex} cy={ey} r={2.6} fill="#f59e0b" stroke="#fef08a" strokeWidth="0.7" />;
+          }
+          if (ent.kind === 'enemy') {
+            return <circle key={idx} cx={ex} cy={ey} r={1.8} fill="#f87171" fillOpacity="0.88" />;
+          }
+          if (ent.kind === 'heart') {
+            return <circle key={idx} cx={ex} cy={ey} r={1.8} fill="#22c55e" />;
+          }
+          if (ent.kind === 'cr') {
+            return <circle key={idx} cx={ex} cy={ey} r={1.4} fill="#fbbf24" fillOpacity="0.85" />;
+          }
+          return <circle key={idx} cx={ex} cy={ey} r={1.1} fill="#38bdf8" fillOpacity="0.65" />;
+        })}
+
+        {/* 玩家朝向與中心定位點 */}
+        <line
+          x1={px}
+          y1={py}
+          x2={px + dirX}
+          y2={py + dirY}
+          stroke="#e2e8f0"
+          strokeWidth="1.4"
+          strokeOpacity="0.85"
+        />
+        <circle cx={px} cy={py} r={2.8} fill="#38bdf8" stroke="#f8fafc" strokeWidth="1" />
+      </svg>
+    </div>
+  );
+});
+TacticalRadar.displayName = 'TacticalRadar';

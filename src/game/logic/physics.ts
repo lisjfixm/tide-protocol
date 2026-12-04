@@ -62,8 +62,9 @@ export function resolveCircleObstacles(
   let accNx = 0;
   let accNz = 0;
 
-  // 兩輪解算以處理角落雙掩體夾擠
+  // 兩輪解算以處理角落雙掩體夾擠；若首輪零碰撞即提早結束
   for (let pass = 0; pass < 2; pass++) {
+    let passCollided = false;
     for (const o of obstacles) {
       const minX = o.x - o.halfW;
       const maxX = o.x + o.halfW;
@@ -78,6 +79,7 @@ export function resolveCircleObstacles(
 
       if (distSq < radius * radius) {
         collided = true;
+        passCollided = true;
         if (distSq > 1e-8) {
           const dist = Math.sqrt(distSq);
           const nx = dx / dist;
@@ -110,6 +112,7 @@ export function resolveCircleObstacles(
         }
       }
     }
+    if (!passCollided) break;
   }
 
   const nLen = Math.hypot(accNx, accNz);
@@ -130,6 +133,7 @@ export function separateCircleBodies(bodies: CircleBody2D[], passes = 2): void {
   if (n < 2) return;
 
   for (let pass = 0; pass < passes; pass++) {
+    let anyMoved = false;
     for (let i = 0; i < n; i++) {
       const a = bodies[i];
       for (let j = i + 1; j < n; j++) {
@@ -165,8 +169,10 @@ export function separateCircleBodies(bodies: CircleBody2D[], passes = 2): void {
         a.z -= nz * overlap * shareA;
         b.x += nx * overlap * shareB;
         b.z += nz * overlap * shareB;
+        anyMoved = true;
       }
     }
+    if (!anyMoved) break;
   }
 }
 

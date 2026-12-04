@@ -154,10 +154,31 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
   onUnlockSkill,
 }) => {
   const graph = useMemo(() => buildSkillTreeGraph(), []);
+  const [searchQuery, setSearchQuery] = useState('');
   const unlockedSet = useMemo(
     () => new Set(profile.unlockedSkillIds),
     [profile.unlockedSkillIds],
   );
+
+  const totalInvestedCR = useMemo(() => {
+    let sum = 0;
+    for (const id of profile.unlockedSkillIds) {
+      const n = SKILL_NODE_MAP[id];
+      if (n && n.costCR !== null) sum += n.costCR;
+    }
+    return sum;
+  }, [profile.unlockedSkillIds]);
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return graph.nodes.filter((n) => {
+      const name = (n.node?.name ?? n.pendingSubtree?.name ?? '').toLowerCase();
+      const grp = (n.node?.group ?? '').toLowerCase();
+      const eff = (n.node?.effectLabel ?? n.pendingSubtree?.direction ?? '').toLowerCase();
+      return name.includes(q) || grp.includes(q) || eff.includes(q);
+    });
+  }, [searchQuery, graph.nodes]);
   const coreUnlocked = unlockedSet.has('core_hub');
 
   // 相機平移與縮放（初始居中於核心樞紐 (0, 0)，呈現完整四向展開氣勢）
@@ -302,6 +323,40 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
   const selCanBuy = Boolean(selDef && !selUnlocked && selPrereqMet && selCanAfford);
   const selAccent = BRANCH_ACCENT[selectedNode.branch];
 
+  // 計算自最近已解鎖祖先至此節點的完整路徑總費用（含前置未解鎖節點）
+  const selPathInfo = useMemo(() => {
+    if (!selDef || selUnlocked || selDef.costCR === null) return null;
+    let total = 0;
+    let steps = 0;
+    let hasPending = false;
+    let cur: SpatialTreeNode | undefined = selectedNode;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (unlockedSet.has(cur.id)) break;
+      if (!cur.node || cur.node.costCR === null) {
+        hasPending = true;
+        break;
+      }
+      total += cur.node.costCR;
+      steps += 1;
+      cur = cur.prereqId ? graph.nodeMap[cur.prereqId] : undefined;
+    }
+    return { total, steps, hasPending };
+  }, [selDef, selUnlocked, selectedNode, unlockedSet, graph.nodeMap]);
+
+  const handleFocusNextBuyable = () => {
+    const buyable = graph.nodes.find((n) => {
+      if (!n.node || unlockedSet.has(n.id) || n.node.costCR === null) return false;
+      const prereqOk = !n.prereqId || unlockedSet.has(n.prereqId);
+      return prereqOk && profile.credits >= n.node.costCR;
+    });
+    if (buyable) {
+      setSelectedId(buyable.id);
+      focusWorldPoint(buyable.x, buyable.y, 0.92);
+    }
+  };
+
   const handleNodeClick = (n: SpatialTreeNode) => {
     if (dragStateRef.current.moved) return;
     // 若重複點擊已選取且可解鎖的節點，直接解鎖（零阻力體驗）
@@ -327,6 +382,9 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           </h2>
           <span className="font-mono tabular-nums text-xs text-slate-400">
             已解鎖 {profile.unlockedSkillIds.length} / {totalBuyableNodes}
+          </span>
+          <span className="font-mono tabular-nums text-xs text-amber-300/90">
+            累計投入 {totalInvestedCR.toLocaleString()} CR
           </span>
           {summaryTags.length > 0 ? (
             <span className="text-xs font-mono tabular-nums text-lime-300">
@@ -359,11 +417,49 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           ))}
           <button
             type="button"
+            onClick={handleFocusNextBuyable}
+            className="px-2.5 py-1 text-[11px] font-semibold bg-[#13221a] hover:bg-[#1a3024] border border-lime-600/70 text-lime-300 cursor-pointer transition-colors whitespace-nowrap"
+          >
+            定位可解鎖
+          </button>
+          <button
+            type="button"
             onClick={handleFitAll}
             className="px-2.5 py-1 text-[11px] font-semibold bg-[#182230] hover:bg-[#223044] border border-amber-500/60 text-amber-300 cursor-pointer transition-colors whitespace-nowrap"
           >
             全樹一覽
           </button>
+        </div>
+
+        {/* 節點即時檢索與點擊跳轉列 */}
+        <div className="w-full flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜尋節點名稱或效果（如：武器槽、暴擊、模擬場、重構評級）..."
+            className="flex-1 min-w-[200px] bg-[#090d12] border border-slate-700/80 px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+          />
+          {searchMatches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {searchMatches.slice(0, 6).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(m.id);
+                    focusWorldPoint(m.x, m.y, 0.96);
+                  }}
+                  className="px-2 py-0.5 text-[11px] bg-[#16202d] hover:bg-[#223044] border border-sky-500/60 text-sky-200 cursor-pointer"
+                >
+                  {m.node?.name ?? m.pendingSubtree?.name}
+                </button>
+              ))}
+              {searchMatches.length > 6 && (
+                <span className="text-[10px] font-mono text-slate-500">+{searchMatches.length - 6}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -722,6 +818,11 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                   ? '〔待補〕'
                   : `${selDef.costCR.toLocaleString()} CR`}
               </div>
+              {selPathInfo && selPathInfo.steps > 1 && !selPathInfo.hasPending && (
+                <div className="text-[10px] text-sky-300 mt-0.5">
+                  含前置 {selPathInfo.steps} 階共 {selPathInfo.total.toLocaleString()} CR
+                </div>
+              )}
             </div>
           )}
 

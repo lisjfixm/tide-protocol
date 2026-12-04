@@ -1,12 +1,35 @@
 /**
- * 《潮蝕協議》幸存者元進度儲存層（信用點、強化樹、武器庫、防具飾品、補給箱、職業與終身統計）
+ * 《潮蝕協議》幸存者元進度儲存層（v0.2.0）
+ * 涵蓋信用點、強化樹、武器庫、護甲／飾品升級（GDD 10.1–10.3）、補給箱、職業、96 項里程碑領獎與存檔匯出入
  */
-import { CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
+import { ACCESSORY_MAP, ARMOR_MAP, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
+import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
 import { SKILL_NODE_MAP } from '../data/skillTree';
 import type { ArmorSlot, ChestTier, DifficultyId } from '../data/types';
 import { WEAPON_MAP } from '../data/weapons';
 import { rollSupplyChest, type ChestDropResult } from './chestLoot';
 import type { EquippedLoadout } from './stats';
+
+export interface RunHistoryEntry {
+  regionId: string;
+  difficulty: DifficultyId;
+  wave: number;
+  kills: number;
+  damageDealt: number;
+  elapsedSec: number;
+  victory: boolean;
+  isEndless: boolean;
+  timestamp: string;
+}
+
+export interface LoadoutPreset {
+  name: string;
+  activeClassId: string;
+  equippedWeaponIds: string[];
+  equippedArmor: Partial<Record<ArmorSlot, string>>;
+  equippedAmuletId: string | null;
+  equippedRingId: string | null;
+}
 
 export interface MetaProfile {
   credits: number;
@@ -25,14 +48,27 @@ export interface MetaProfile {
   unlockedClasses: string[];
   activeClassId: string;
   clearedRegions: string[];
+  claimedMilestoneIds: string[];
+  loadoutPresets: (LoadoutPreset | null)[];
+  recentRuns: RunHistoryEntry[];
   /** 是否開啟恐怖廢墟遠景細節（大樓窗內殭屍與受襲剪影、閃爍街燈、探照燈與漂浮煙塵） */
   highDetailVista: boolean;
+  /** 是否顯示極簡戰鬥浮字 */
+  showDamageNumbers: boolean;
+  /** 是否顯示左下／右下角純向量戰術雷達 */
+  showRadar: boolean;
   lifetimeStats: {
     runs: number;
     victories: number;
     totalKills: number;
     highestWave: number;
     totalCredits: number;
+    elitesKilled: number;
+    bossesKilled: number;
+    chestsOpened: number;
+    maxKillStreak: number;
+    totalDamageDealt: number;
+    clearedNightmareRegions: string[];
   };
 }
 
@@ -69,13 +105,54 @@ export function createInitialProfile(): MetaProfile {
     unlockedClasses: ['scavenger'],
     activeClassId: 'scavenger',
     clearedRegions: [],
+    claimedMilestoneIds: [],
+    loadoutPresets: [null, null, null],
+    recentRuns: [],
     highDetailVista: true,
+    showDamageNumbers: true,
+    showRadar: true,
     lifetimeStats: {
       runs: 0,
       victories: 0,
       totalKills: 0,
       highestWave: 0,
       totalCredits: 80,
+      elitesKilled: 0,
+      bossesKilled: 0,
+      chestsOpened: 0,
+      maxKillStreak: 0,
+      totalDamageDealt: 0,
+      clearedNightmareRegions: [],
+    },
+  };
+}
+
+function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
+  const base = createInitialProfile();
+  const parsedStats = parsed.lifetimeStats ?? ({} as Partial<MetaProfile['lifetimeStats']>);
+  return {
+    ...base,
+    ...parsed,
+    loadoutPresets:
+      Array.isArray(parsed.loadoutPresets) && parsed.loadoutPresets.length === 3
+        ? parsed.loadoutPresets
+        : [null, null, null],
+    recentRuns: Array.isArray(parsed.recentRuns) ? parsed.recentRuns.slice(0, 10) : [],
+    claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
+      ? parsed.claimedMilestoneIds.filter((id): id is string => typeof id === 'string')
+      : [],
+    clearedRegions: Array.isArray(parsed.clearedRegions)
+      ? parsed.clearedRegions.filter((id): id is string => typeof id === 'string')
+      : [],
+    showDamageNumbers: parsed.showDamageNumbers ?? base.showDamageNumbers,
+    showRadar: parsed.showRadar ?? base.showRadar,
+    ownedChests: { ...base.ownedChests, ...(parsed.ownedChests ?? {}) },
+    lifetimeStats: {
+      ...base.lifetimeStats,
+      ...parsedStats,
+      clearedNightmareRegions: Array.isArray(parsedStats.clearedNightmareRegions)
+        ? parsedStats.clearedNightmareRegions.filter((id): id is string => typeof id === 'string')
+        : [],
     },
   };
 }
@@ -85,13 +162,7 @@ export function loadProfile(): MetaProfile {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialProfile();
     const parsed = JSON.parse(raw) as Partial<MetaProfile>;
-    const base = createInitialProfile();
-    return {
-      ...base,
-      ...parsed,
-      ownedChests: { ...base.ownedChests, ...(parsed.ownedChests ?? {}) },
-      lifetimeStats: { ...base.lifetimeStats, ...(parsed.lifetimeStats ?? {}) },
-    };
+    return mergeWithDefaults(parsed);
   } catch {
     return createInitialProfile();
   }
@@ -103,6 +174,59 @@ export function saveProfile(profile: MetaProfile): void {
   } catch {
     // 忽略儲存空間受限錯誤
   }
+}
+
+export function exportProfileJson(profile: MetaProfile): string {
+  return JSON.stringify(
+    {
+      schema: 'tide_erosion_protocol_save',
+      version: '0.2.0',
+      exportedAt: new Date().toISOString(),
+      profile,
+    },
+    null,
+    2,
+  );
+}
+
+export function importProfileJson(
+  rawJson: string,
+): { ok: boolean; profile?: MetaProfile; reason?: string } {
+  try {
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    const candidate =
+      parsed && typeof parsed === 'object' && parsed.profile && typeof parsed.profile === 'object'
+        ? (parsed.profile as Partial<MetaProfile>)
+        : (parsed as Partial<MetaProfile>);
+
+    if (
+      !candidate ||
+      typeof candidate !== 'object' ||
+      typeof candidate.credits !== 'number' ||
+      !candidate.ownedWeapons ||
+      typeof candidate.ownedWeapons !== 'object'
+    ) {
+      return { ok: false, reason: '存檔格式不符或缺少必要欄位' };
+    }
+
+    const merged = mergeWithDefaults(candidate);
+    if (merged.equippedWeaponIds.length === 0) {
+      const firstOwned = Object.keys(merged.ownedWeapons)[0] ?? 'standard_blade';
+      if (!merged.ownedWeapons[firstOwned]) {
+        merged.ownedWeapons[firstOwned] = { level: 1, copies: 1 };
+      }
+      merged.equippedWeaponIds = [firstOwned];
+    }
+    return { ok: true, profile: merged };
+  } catch {
+    return { ok: false, reason: '無法解析 JSON 內容，請確認存檔字串完整' };
+  }
+}
+
+export function resetProfile(): MetaProfile {
+  const fresh = createInitialProfile();
+  saveProfile(fresh);
+  return fresh;
 }
 
 export function getMaxWeaponSlots(unlockedSkillIds: string[]): number {
@@ -207,8 +331,33 @@ export function openSupplyChest(
       ownedWeapons: nextWeapons,
       ownedArmors: nextArmors,
       ownedAccessories: nextAcc,
+      lifetimeStats: {
+        ...profile.lifetimeStats,
+        chestsOpened: profile.lifetimeStats.chestsOpened + 1,
+      },
     },
   };
+}
+
+/** 批次開啟庫存補給箱（最多一次開啟 count 個，節省重複點擊） */
+export function openSupplyChestsBatch(
+  profile: MetaProfile,
+  tier: ChestTier,
+  count: number,
+  rng: () => number = Math.random,
+): { ok: boolean; profile: MetaProfile; drops: ChestDropResult[] } {
+  const available = Math.min(Math.max(0, Math.floor(count)), profile.ownedChests[tier] ?? 0);
+  if (available <= 0) return { ok: false, profile, drops: [] };
+
+  let current = profile;
+  const drops: ChestDropResult[] = [];
+  for (let i = 0; i < available; i++) {
+    const res = openSupplyChest(current, tier, false, rng);
+    if (!res.ok || !res.drop) break;
+    current = res.profile;
+    drops.push(res.drop);
+  }
+  return { ok: drops.length > 0, profile: current, drops };
 }
 
 /** 切換裝備武器（遵守強化樹解鎖之武器槽上限） */
@@ -255,6 +404,134 @@ export function upgradeWeaponLevel(profile: MetaProfile, weaponId: string): { ok
   };
 }
 
+/** 升級護甲等級（GDD 10.1：Lv.1 → Lv.6，消耗對應 CR 與重複份數 copies） */
+export function upgradeArmorLevel(
+  profile: MetaProfile,
+  armorId: string,
+): { ok: boolean; profile: MetaProfile; costCR: number; costCopies: number; reason?: string } {
+  const owned = profile.ownedArmors[armorId];
+  const def = ARMOR_MAP[armorId];
+  if (!owned || !def) return { ok: false, profile, costCR: 0, costCopies: 0, reason: '未持有該護甲' };
+  const row = def.levels[owned.level - 1];
+  if (!row || row.upgradeCR === null || row.copies === null || owned.level >= def.levels.length) {
+    return { ok: false, profile, costCR: 0, costCopies: 0, reason: '已達最高階' };
+  }
+  if (profile.credits < row.upgradeCR) {
+    return { ok: false, profile, costCR: row.upgradeCR, costCopies: row.copies, reason: '信用點不足' };
+  }
+  if (owned.copies < row.copies) {
+    return { ok: false, profile, costCR: row.upgradeCR, costCopies: row.copies, reason: '重複份數不足' };
+  }
+
+  return {
+    ok: true,
+    costCR: row.upgradeCR,
+    costCopies: row.copies,
+    profile: {
+      ...profile,
+      credits: profile.credits - row.upgradeCR,
+      ownedArmors: {
+        ...profile.ownedArmors,
+        [armorId]: {
+          level: owned.level + 1,
+          copies: owned.copies - row.copies,
+        },
+      },
+    },
+  };
+}
+
+/** 升級飾品（護符／戒指）等級（GDD 10.2 & 10.3：Lv.1 → Lv.6，消耗 CR 與重複份數） */
+export function upgradeAccessoryLevel(
+  profile: MetaProfile,
+  accessoryId: string,
+): { ok: boolean; profile: MetaProfile; costCR: number; costCopies: number; reason?: string } {
+  const owned = profile.ownedAccessories[accessoryId];
+  const def = ACCESSORY_MAP[accessoryId];
+  if (!owned || !def) return { ok: false, profile, costCR: 0, costCopies: 0, reason: '未持有該飾品' };
+  const row = def.levels[owned.level - 1];
+  if (!row || row.upgradeCR === null || row.copies === null || owned.level >= def.levels.length) {
+    return { ok: false, profile, costCR: 0, costCopies: 0, reason: '已達最高階' };
+  }
+  if (profile.credits < row.upgradeCR) {
+    return { ok: false, profile, costCR: row.upgradeCR, costCopies: row.copies, reason: '信用點不足' };
+  }
+  if (owned.copies < row.copies) {
+    return { ok: false, profile, costCR: row.upgradeCR, costCopies: row.copies, reason: '重複份數不足' };
+  }
+
+  return {
+    ok: true,
+    costCR: row.upgradeCR,
+    costCopies: row.copies,
+    profile: {
+      ...profile,
+      credits: profile.credits - row.upgradeCR,
+      ownedAccessories: {
+        ...profile.ownedAccessories,
+        [accessoryId]: {
+          level: owned.level + 1,
+          copies: owned.copies - row.copies,
+        },
+      },
+    },
+  };
+}
+
+/** 領取單項已完成里程碑獎勵 */
+export function claimMilestone(
+  profile: MetaProfile,
+  milestoneId: string,
+): { ok: boolean; profile: MetaProfile; rewardCR: number; reason?: string } {
+  const def = MILESTONE_MAP[milestoneId];
+  if (!def) return { ok: false, profile, rewardCR: 0, reason: '找不到里程碑' };
+  const evaluated = evaluateMilestones(profile).find((m) => m.id === milestoneId);
+  if (!evaluated || !evaluated.claimable) {
+    return { ok: false, profile, rewardCR: 0, reason: '尚未達成或已領取' };
+  }
+
+  return {
+    ok: true,
+    rewardCR: def.rewardCR,
+    profile: {
+      ...profile,
+      credits: profile.credits + def.rewardCR,
+      claimedMilestoneIds: [...profile.claimedMilestoneIds, milestoneId],
+      lifetimeStats: {
+        ...profile.lifetimeStats,
+        totalCredits: profile.lifetimeStats.totalCredits + def.rewardCR,
+      },
+    },
+  };
+}
+
+/** 一鍵領取所有可領取里程碑獎勵 */
+export function claimAllMilestones(
+  profile: MetaProfile,
+): { ok: boolean; profile: MetaProfile; count: number; totalCR: number } {
+  const claimable = evaluateMilestones(profile).filter((m) => m.claimable);
+  if (claimable.length === 0) {
+    return { ok: false, profile, count: 0, totalCR: 0 };
+  }
+  const totalCR = claimable.reduce((sum, m) => sum + m.rewardCR, 0);
+  const nextClaimed = [...profile.claimedMilestoneIds, ...claimable.map((m) => m.id)];
+
+  return {
+    ok: true,
+    count: claimable.length,
+    totalCR,
+    profile: {
+      ...profile,
+      credits: profile.credits + totalCR,
+      claimedMilestoneIds: nextClaimed,
+      lifetimeStats: {
+        ...profile.lifetimeStats,
+        totalCredits: profile.lifetimeStats.totalCredits + totalCR,
+      },
+    },
+  };
+}
+
 /** 解鎖或切換職業 */
 export function selectOrUnlockClass(profile: MetaProfile, classId: string): { ok: boolean; profile: MetaProfile; reason?: string } {
   const cls = CLASS_MAP[classId];
@@ -273,5 +550,132 @@ export function selectOrUnlockClass(profile: MetaProfile, classId: string): { ok
       unlockedClasses: [...profile.unlockedClasses, classId],
       activeClassId: classId,
     },
+  };
+}
+
+
+/** 儲存目前出戰配置至指定預設槽（0–2） */
+export function saveLoadoutPreset(
+  profile: MetaProfile,
+  slotIndex: number,
+  name?: string,
+): MetaProfile {
+  if (slotIndex < 0 || slotIndex > 2) return profile;
+  const nextPresets = [...(profile.loadoutPresets ?? [null, null, null])];
+  while (nextPresets.length < 3) nextPresets.push(null);
+  nextPresets[slotIndex] = {
+    name: name?.trim() || `方案 ${slotIndex + 1}`,
+    activeClassId: profile.activeClassId,
+    equippedWeaponIds: [...profile.equippedWeaponIds],
+    equippedArmor: { ...profile.equippedArmor },
+    equippedAmuletId: profile.equippedAmuletId,
+    equippedRingId: profile.equippedRingId,
+  };
+  return { ...profile, loadoutPresets: nextPresets };
+}
+
+/** 套用已儲存之出戰配置（自動過濾未持有裝備與武器槽上限） */
+export function applyLoadoutPreset(profile: MetaProfile, slotIndex: number): MetaProfile {
+  const preset = profile.loadoutPresets?.[slotIndex];
+  if (!preset) return profile;
+  const maxSlots = getMaxWeaponSlots(profile.unlockedSkillIds);
+  const validWeapons = preset.equippedWeaponIds
+    .filter((id) => Boolean(profile.ownedWeapons[id]))
+    .slice(0, maxSlots);
+  const finalWeapons =
+    validWeapons.length > 0 ? validWeapons : profile.equippedWeaponIds;
+
+  const validArmor: Partial<Record<ArmorSlot, string>> = {};
+  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+    const aid = preset.equippedArmor[slot];
+    if (aid && profile.ownedArmors[aid]) validArmor[slot] = aid;
+  }
+
+  return {
+    ...profile,
+    activeClassId: profile.unlockedClasses.includes(preset.activeClassId)
+      ? preset.activeClassId
+      : profile.activeClassId,
+    equippedWeaponIds: finalWeapons,
+    equippedArmor: validArmor,
+    equippedAmuletId:
+      preset.equippedAmuletId && profile.ownedAccessories[preset.equippedAmuletId]
+        ? preset.equippedAmuletId
+        : null,
+    equippedRingId:
+      preset.equippedRingId && profile.ownedAccessories[preset.equippedRingId]
+        ? preset.equippedRingId
+        : null,
+  };
+}
+
+
+const RARITY_RANK: Record<string, number> = {
+  worn: 0,
+  common: 1,
+  refined: 2,
+  advanced: 3,
+  elite: 4,
+  mythic: 5,
+};
+
+/** 一鍵自動穿戴當前已持有之最高戰力武器、護甲與飾品配置 */
+export function autoEquipBestLoadout(profile: MetaProfile): MetaProfile {
+  const maxSlots = getMaxWeaponSlots(profile.unlockedSkillIds);
+
+  // 武器依（稀有度權重 * 100 + 等級 * 12）排序取前 maxSlots 把
+  const bestWeapons = Object.entries(profile.ownedWeapons)
+    .filter(([id]) => Boolean(WEAPON_MAP[id]))
+    .sort(([idA, dA], [idB, dB]) => {
+      const sA = (RARITY_RANK[WEAPON_MAP[idA].rarity] ?? 0) * 100 + dA.level * 12;
+      const sB = (RARITY_RANK[WEAPON_MAP[idB].rarity] ?? 0) * 100 + dB.level * 12;
+      return sB - sA;
+    })
+    .slice(0, maxSlots)
+    .map(([id]) => id);
+
+  // 護甲各部位取當前等級最大結構值最高者
+  const bestArmor: Partial<Record<ArmorSlot, string>> = {};
+  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+    let bestId: string | undefined;
+    let bestVal = -1;
+    for (const [aid, d] of Object.entries(profile.ownedArmors)) {
+      const def = ARMOR_MAP[aid];
+      if (!def || def.slot !== slot) continue;
+      const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+      const val = row.maxHealth + (row.armor ?? 0) * 15 + (row.evasion ?? 0) * 12;
+      if (val > bestVal) {
+        bestVal = val;
+        bestId = aid;
+      }
+    }
+    if (bestId) bestArmor[slot] = bestId;
+  }
+
+  // 護符與戒指取輸出增幅最高者
+  let bestAmulet: string | null = null;
+  let bestAmuletVal = -1;
+  let bestRing: string | null = null;
+  let bestRingVal = -1;
+  for (const [accId, d] of Object.entries(profile.ownedAccessories)) {
+    const def = ACCESSORY_MAP[accId];
+    if (!def) continue;
+    const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+    const val = row.damagePct + (row.critChance ?? 0) * 2 + (row.attackSpeedPct ?? 0) * 1.5;
+    if (def.kind === 'amulet' && val > bestAmuletVal) {
+      bestAmuletVal = val;
+      bestAmulet = accId;
+    } else if (def.kind === 'ring' && val > bestRingVal) {
+      bestRingVal = val;
+      bestRing = accId;
+    }
+  }
+
+  return {
+    ...profile,
+    equippedWeaponIds: bestWeapons.length > 0 ? bestWeapons : profile.equippedWeaponIds,
+    equippedArmor: bestArmor,
+    equippedAmuletId: bestAmulet,
+    equippedRingId: bestRing,
   };
 }

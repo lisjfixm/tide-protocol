@@ -69,7 +69,11 @@ export function createRendererBundle(container: HTMLElement): RendererBundle {
   const onContextLost = (e: Event) => {
     e.preventDefault();
   };
+  const onContextRestored = () => {
+    renderer.shadowMap.needsUpdate = true;
+  };
   renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
 
   let rafId = 0;
   let timerId = 0;
@@ -136,6 +140,7 @@ export function createRendererBundle(container: HTMLElement): RendererBundle {
     cancelScheduled();
     resizeObserver.disconnect();
     renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
     envRt.dispose();
     renderer.dispose();
     if (renderer.domElement.parentElement === container) {

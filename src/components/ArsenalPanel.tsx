@@ -19,12 +19,13 @@ import {
   type ArmorSlot,
   type Rarity,
 } from '../game/data/types';
-import { getWeaponLevelStats, WEAPON_MAP } from '../game/data/weapons';
+import { getWeaponLevelStats, WEAPON_MAP, WEAPONS } from '../game/data/weapons';
 import {
   getMaxWeaponSlots,
   profileToLoadout,
   type MetaProfile,
 } from '../game/logic/metaStore';
+import { evaluateLoadout } from '../game/logic/loadoutAdvisor';
 import { computePlayerStats } from '../game/logic/stats';
 import {
   AccessorySchematicSvg,
@@ -41,8 +42,13 @@ interface ArsenalPanelProps {
   onToggleWeapon: (weaponId: string) => void;
   onUpgradeWeapon: (weaponId: string) => void;
   onEquipArmor: (slot: ArmorSlot, armorId: string) => void;
+  onUpgradeArmor: (armorId: string) => void;
   onEquipAccessory: (kind: 'amulet' | 'ring', id: string) => void;
+  onUpgradeAccessory: (accessoryId: string) => void;
   onSelectClass: (classId: string) => void;
+  onSavePreset: (slotIndex: number) => void;
+  onApplyPreset: (slotIndex: number) => void;
+  onAutoEquipBest: () => void;
   onGoToChests: () => void;
   onGoToTree: () => void;
 }
@@ -73,12 +79,18 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
   onToggleWeapon,
   onUpgradeWeapon,
   onEquipArmor,
+  onUpgradeArmor,
   onEquipAccessory,
+  onUpgradeAccessory,
   onSelectClass,
+  onSavePreset,
+  onApplyPreset,
+  onAutoEquipBest,
   onGoToChests,
   onGoToTree,
 }) => {
   const [subTab, setSubTab] = useState<ArsenalSubTab>('weapons');
+  const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
   const ownedWeaponIds = useMemo(
     () => Object.keys(profile.ownedWeapons),
     [profile.ownedWeapons],
@@ -104,6 +116,8 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
       ),
     [profile],
   );
+  const gradingUnlocked = profile.unlockedSkillIds.includes('sys_grading');
+  const loadoutEval = useMemo(() => evaluateLoadout(profile), [profile]);
 
   const selectedWeaponDef = WEAPON_MAP[activeWeaponId];
   const selectedWeaponData = profile.ownedWeapons[activeWeaponId];
@@ -171,6 +185,127 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
           >
             切換
           </button>
+        </div>
+
+        {/* 3 組戰術配裝預設方案（一鍵儲存與切換） */}
+        <div className="bg-[#0a0f15] border border-slate-800 p-2.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <span className="font-semibold text-slate-300">配裝預設與一鍵優化</span>
+            <button
+              type="button"
+              data-testid="auto-equip-best-btn"
+              onClick={onAutoEquipBest}
+              className="px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-[10px] cursor-pointer transition-colors"
+            >
+              一鍵最強配裝
+            </button>
+          </div>
+          <div className="text-[10px] font-mono tabular-nums text-slate-400 flex items-center justify-between bg-[#0f151f] px-2 py-1 border border-slate-800/80">
+            <span>武 {Object.keys(profile.ownedWeapons).length}/{WEAPONS.length}</span>
+            <span>甲 {Object.keys(profile.ownedArmors).length}/{ARMORS.length}</span>
+            <span>飾 {Object.keys(profile.ownedAccessories).length}/{ACCESSORIES.length}</span>
+            <span>職 {profile.unlockedClasses.length}/{CLASSES.length}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {[0, 1, 2].map((slotIdx) => {
+              const preset = profile.loadoutPresets?.[slotIdx] ?? null;
+              return (
+                <div key={slotIdx} className="bg-[#111722] border border-slate-800 p-1.5 flex flex-col gap-1">
+                  <div className="text-[10px] font-mono text-slate-300 truncate">
+                    {preset ? `${preset.name} (${preset.equippedWeaponIds.length}武)` : `空槽 #${slotIdx + 1}`}
+                  </div>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      disabled={!preset}
+                      onClick={() => onApplyPreset(slotIdx)}
+                      className="flex-1 py-0.5 text-[10px] bg-sky-700 hover:bg-sky-600 disabled:bg-slate-800 disabled:text-slate-600 text-white font-semibold cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      套用
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSavePreset(slotIdx)}
+                      className="flex-1 py-0.5 text-[10px] bg-[#1a2230] hover:bg-slate-700 text-amber-300 cursor-pointer"
+                    >
+                      儲存
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 裝備重構評級與配裝診斷摘要（對接強化樹 sys_grading 節點） */}
+        <div className="bg-[#0a0f15] border border-slate-800 p-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] text-slate-400">配裝重構評級</div>
+              <div className="text-xs font-mono tabular-nums text-slate-200 mt-0.5">
+                綜合評分 <span className="text-amber-300 font-bold">{loadoutEval.score}</span> / 100
+              </div>
+            </div>
+            <div
+              className="w-9 h-9 border flex items-center justify-center font-mono text-lg font-black"
+              style={{
+                borderColor:
+                  loadoutEval.grade === 'S'
+                    ? '#fb7185'
+                    : loadoutEval.grade === 'A'
+                      ? '#f59e0b'
+                      : loadoutEval.grade === 'B'
+                        ? '#38bdf8'
+                        : '#64748b',
+                color:
+                  loadoutEval.grade === 'S'
+                    ? '#fb7185'
+                    : loadoutEval.grade === 'A'
+                      ? '#f59e0b'
+                      : loadoutEval.grade === 'B'
+                        ? '#38bdf8'
+                        : '#cbd5e1',
+              }}
+            >
+              {loadoutEval.grade}
+            </div>
+          </div>
+
+          {gradingUnlocked ? (
+            <>
+              <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums text-center pt-1.5 border-t border-slate-800/90">
+                <div className="bg-[#10161f] py-1">
+                  <div className="text-slate-500">火力</div>
+                  <div className="text-slate-200 font-bold">{loadoutEval.offenseScore}</div>
+                </div>
+                <div className="bg-[#10161f] py-1">
+                  <div className="text-slate-500">生存</div>
+                  <div className="text-slate-200 font-bold">{loadoutEval.defenseScore}</div>
+                </div>
+                <div className="bg-[#10161f] py-1">
+                  <div className="text-slate-500">協同</div>
+                  <div className="text-slate-200 font-bold">{loadoutEval.synergyScore}</div>
+                </div>
+                <div className="bg-[#10161f] py-1">
+                  <div className="text-slate-500">深度</div>
+                  <div className="text-slate-200 font-bold">{loadoutEval.metaScore}</div>
+                </div>
+              </div>
+              <ul className="text-[11px] text-slate-300 space-y-1 pt-1">
+                {loadoutEval.suggestions.slice(0, 2).map((tip, idx) => (
+                  <li key={idx} className="leading-snug">• {tip}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onGoToTree}
+              className="w-full py-1.5 px-2 bg-[#131a24] hover:bg-[#1a2433] border border-slate-700/80 text-[11px] text-sky-300 cursor-pointer transition-colors text-left"
+            >
+              於長期強化樹解鎖「重構評級系統」展開四維診斷建議 →
+            </button>
+          )}
         </div>
 
         {/* 6 格戰術武器掛架 */}
@@ -570,11 +705,31 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
 
             {/* 已持有武器庫格網 */}
             <div>
-              <div className="text-xs font-semibold text-slate-400 mb-2.5">
-                已持有武器清單（點選以檢視詳細參數與強化）
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="text-xs font-semibold text-slate-400">
+                  已持有武器清單（點選以檢視詳細參數與強化）
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(['all', 'common', 'refined', 'advanced', 'elite', 'mythic'] as const).map((rf) => (
+                    <button
+                      key={rf}
+                      type="button"
+                      onClick={() => setRarityFilter(rf)}
+                      className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${
+                        rarityFilter === rf
+                          ? 'bg-slate-200 border-slate-200 text-slate-950 font-bold'
+                          : 'bg-[#10151d] border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {rf === 'all' ? '全部' : RARITY_LABEL[rf]}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                {ownedWeaponIds.map((wid) => {
+                {ownedWeaponIds
+                  .filter((wid) => rarityFilter === 'all' || WEAPON_MAP[wid]?.rarity === rarityFilter)
+                  .map((wid) => {
                   const def = WEAPON_MAP[wid];
                   const data = profile.ownedWeapons[wid];
                   if (!def || !data) return null;
@@ -582,6 +737,8 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   const selected = wid === activeWeaponId;
                   const rColor = RARITY_COLOR[def.rarity];
                   const row = getWeaponLevelStats(wid, data.level);
+                  const upCost = getWeaponUpgradeCost(def.rarity, data.level);
+                  const readyToUpgrade = upCost !== null && profile.credits >= upCost;
 
                   return (
                     <button
@@ -612,8 +769,15 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                           <span className="text-xs font-bold text-slate-100 truncate">
                             {def.name}
                           </span>
-                          <span className="font-mono text-[11px] text-amber-300 shrink-0">
-                            Lv.{data.level}
+                          <span className="flex items-center gap-1 shrink-0">
+                            {readyToUpgrade && (
+                              <span className="px-1 py-0.2 bg-lime-600/90 text-slate-950 font-sans text-[9px] font-bold">
+                                可升
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] text-amber-300">
+                              Lv.{data.level}
+                            </span>
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
@@ -673,12 +837,19 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                     if (!def) return null;
                     const equipped = profile.equippedArmor[def.slot] === aid;
                     const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+                    const nextRowA = d.level < def.levels.length ? def.levels[d.level] : null;
+                    const canUpgrade =
+                      row.upgradeCR !== null &&
+                      row.copies !== null &&
+                      nextRowA !== null &&
+                      profile.credits >= row.upgradeCR &&
+                      d.copies >= row.copies;
                     const rColor = RARITY_COLOR[def.rarity];
 
                     return (
                       <div
                         key={aid}
-                        className={`relative p-3.5 border flex items-center justify-between gap-3 ${
+                        className={`relative p-3.5 border flex flex-col gap-3 ${
                           equipped
                             ? 'bg-[#17202c] border-amber-500/80'
                             : 'bg-[#111720] border-slate-800'
@@ -688,42 +859,65 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                           className="absolute top-0 left-0 right-0 h-[2px]"
                           style={{ backgroundColor: rColor }}
                         />
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
-                            <ArmorSchematicSvg slot={def.slot} color={rColor} className="w-8 h-8" />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
+                              <ArmorSchematicSvg slot={def.slot} color={rColor} className="w-8 h-8" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[11px]">
+                                <span style={{ color: rColor }} className="font-semibold">
+                                  {RARITY_LABEL[def.rarity]}
+                                </span>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-slate-400">{ARMOR_SLOT_LABEL[def.slot]}</span>
+                                <span className="text-slate-600">·</span>
+                                <span className="font-mono text-slate-300">Lv.{d.level}</span>
+                              </div>
+                              <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
+                                {def.name}
+                              </div>
+                              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
+                                +{row.maxHealth} 結構值
+                                {nextRowA ? ` → ${nextRowA.maxHealth}` : ''}
+                                {row.armor ? ` · +${row.armor}% 鍍層` : ''}
+                                {row.evasion ? ` · +${row.evasion}% 規避` : ''}
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px]">
-                              <span style={{ color: rColor }} className="font-semibold">
-                                {RARITY_LABEL[def.rarity]}
-                              </span>
-                              <span className="text-slate-600">·</span>
-                              <span className="text-slate-400">{ARMOR_SLOT_LABEL[def.slot]}</span>
-                              <span className="text-slate-600">·</span>
-                              <span className="font-mono text-slate-300">Lv.{d.level}</span>
-                            </div>
-                            <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
-                              {def.name}
-                            </div>
-                            <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
-                              +{row.maxHealth} 結構值
-                              {row.armor ? ` · +${row.armor}% 鍍層` : ''}
-                              {row.evasion ? ` · +${row.evasion}% 規避` : ''}
-                            </div>
-                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onEquipArmor(def.slot, aid)}
+                            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                              equipped
+                                ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
+                                : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
+                            }`}
+                          >
+                            {equipped ? '卸下' : '穿戴'}
+                          </button>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => onEquipArmor(def.slot, aid)}
-                          className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                            equipped
-                              ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
-                              : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
-                          }`}
-                        >
-                          {equipped ? '卸下' : '穿戴'}
-                        </button>
+                        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                          {row.upgradeCR !== null && row.copies !== null && nextRowA ? (
+                            <>
+                              <span className="text-slate-400">
+                                份數 {d.copies}/{row.copies} · 費用 {row.upgradeCR} CR
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!canUpgrade}
+                                onClick={() => onUpgradeArmor(aid)}
+                                className="px-2.5 py-1 bg-lime-600 hover:bg-lime-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-sans font-bold text-[11px] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                              >
+                                強化至 Lv.{d.level + 1}
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-amber-300">已達最高階 Lv.{def.levels.length}</span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -763,12 +957,19 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                         ? profile.equippedAmuletId === id
                         : profile.equippedRingId === id;
                     const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+                    const nextRowAcc = d.level < def.levels.length ? def.levels[d.level] : null;
+                    const canUpgrade =
+                      row.upgradeCR !== null &&
+                      row.copies !== null &&
+                      nextRowAcc !== null &&
+                      profile.credits >= row.upgradeCR &&
+                      d.copies >= row.copies;
                     const rColor = RARITY_COLOR[def.rarity];
 
                     return (
                       <div
                         key={id}
-                        className={`relative p-3.5 border flex items-center justify-between gap-3 ${
+                        className={`relative p-3.5 border flex flex-col gap-3 ${
                           equipped
                             ? 'bg-[#17202c] border-amber-500/80'
                             : 'bg-[#111720] border-slate-800'
@@ -778,45 +979,68 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                           className="absolute top-0 left-0 right-0 h-[2px]"
                           style={{ backgroundColor: rColor }}
                         />
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
-                            <AccessorySchematicSvg kind={def.kind} color={rColor} className="w-8 h-8" />
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
+                              <AccessorySchematicSvg kind={def.kind} color={rColor} className="w-8 h-8" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[11px]">
+                                <span style={{ color: rColor }} className="font-semibold">
+                                  {RARITY_LABEL[def.rarity]}
+                                </span>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-slate-400">
+                                  {def.kind === 'amulet' ? '護符' : '戒指'}
+                                </span>
+                                <span className="text-slate-600">·</span>
+                                <span className="font-mono text-slate-300">Lv.{d.level}</span>
+                              </div>
+                              <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
+                                {def.name}
+                              </div>
+                              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
+                                +{row.damagePct}% 輸出
+                                {nextRowAcc ? ` → ${nextRowAcc.damagePct}%` : ''}
+                                {row.critChance ? ` · +${row.critChance}% 暴擊` : ''}
+                                {row.attackSpeedPct ? ` · +${row.attackSpeedPct}% 射速` : ''}
+                                {row.lifesteal ? ` · +${row.lifesteal}% 汲取` : ''}
+                              </div>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px]">
-                              <span style={{ color: rColor }} className="font-semibold">
-                                {RARITY_LABEL[def.rarity]}
-                              </span>
-                              <span className="text-slate-600">·</span>
-                              <span className="text-slate-400">
-                                {def.kind === 'amulet' ? '護符' : '戒指'}
-                              </span>
-                              <span className="text-slate-600">·</span>
-                              <span className="font-mono text-slate-300">Lv.{d.level}</span>
-                            </div>
-                            <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
-                              {def.name}
-                            </div>
-                            <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
-                              +{row.damagePct}% 輸出
-                              {row.critChance ? ` · +${row.critChance}% 暴擊` : ''}
-                              {row.attackSpeedPct ? ` · +${row.attackSpeedPct}% 射速` : ''}
-                              {row.lifesteal ? ` · +${row.lifesteal}% 汲取` : ''}
-                            </div>
-                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onEquipAccessory(def.kind, id)}
+                            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                              equipped
+                                ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
+                                : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
+                            }`}
+                          >
+                            {equipped ? '卸下' : '裝備'}
+                          </button>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => onEquipAccessory(def.kind, id)}
-                          className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                            equipped
-                              ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
-                              : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
-                          }`}
-                        >
-                          {equipped ? '卸下' : '裝備'}
-                        </button>
+                        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                          {row.upgradeCR !== null && row.copies !== null && nextRowAcc ? (
+                            <>
+                              <span className="text-slate-400">
+                                份數 {d.copies}/{row.copies} · 費用 {row.upgradeCR} CR
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!canUpgrade}
+                                onClick={() => onUpgradeAccessory(id)}
+                                className="px-2.5 py-1 bg-lime-600 hover:bg-lime-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-sans font-bold text-[11px] cursor-pointer disabled:cursor-not-allowed transition-colors"
+                              >
+                                強化至 Lv.{d.level + 1}
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-amber-300">已達最高階 Lv.{def.levels.length}</span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

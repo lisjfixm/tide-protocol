@@ -24,6 +24,7 @@ export class ParticlePool {
   private readonly capacity: number;
   private readonly slots: ParticleSlot[];
   private cursor = 0;
+  private activeCount = 0;
   public readonly mesh: THREE.InstancedMesh;
 
   constructor(capacity = 360) {
@@ -71,8 +72,10 @@ export class ParticlePool {
     gravity = 11,
   ) {
     for (let i = 0; i < count; i++) {
-      const slot = this.slots[this.cursor];
+      const idx = this.cursor;
+      const slot = this.slots[idx];
       this.cursor = (this.cursor + 1) % this.capacity;
+      if (!slot.active) this.activeCount += 1;
 
       const angle = Math.random() * Math.PI * 2;
       const spd = speed * (0.4 + Math.random() * 0.8);
@@ -88,12 +91,13 @@ export class ParticlePool {
       slot.size = size * (0.7 + Math.random() * 0.6);
       slot.gravity = gravity;
       slot.color.setHex(colorHex);
-      this.mesh.setColorAt(this.cursor === 0 ? this.capacity - 1 : this.cursor - 1, slot.color);
+      this.mesh.setColorAt(idx, slot.color);
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   public update(dt: number) {
+    if (this.activeCount === 0) return;
     let dirty = false;
     for (let i = 0; i < this.capacity; i++) {
       const s = this.slots[i];
@@ -102,6 +106,7 @@ export class ParticlePool {
       s.age += dt;
       if (s.age >= s.life) {
         s.active = false;
+        this.activeCount = Math.max(0, this.activeCount - 1);
         _dummy.position.set(0, -999, 0);
         _dummy.scale.setScalar(0.0001);
         _dummy.updateMatrix();
@@ -125,6 +130,7 @@ export class ParticlePool {
   }
 
   public clear() {
+    this.activeCount = 0;
     for (let i = 0; i < this.capacity; i++) {
       this.slots[i].active = false;
       _dummy.position.set(0, -999, 0);

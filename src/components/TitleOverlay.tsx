@@ -1,18 +1,29 @@
 /**
- * 《潮蝕協議》主標題畫面（左三分之一平靜負空間承載徽章與開始行動按鈕，右側三分之二展示實景 3D 巡航）
+ * 《潮蝕協議》主標題畫面（v0.2.0）
+ * 左三分之一平靜負空間承載徽章、部署與元進度入口，右側三分之二完整展示 3D 恐怖廢墟實景巡航
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { CLASS_MAP } from '../game/data/equipment';
+import { countClaimableMilestones } from '../game/data/milestones';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
 import type { MetaProfile } from '../game/logic/metaStore';
-import { IconChest, IconEye, IconMap, IconTree, IconWeapon, TitleEmblemSvg } from './Icons';
+import {
+  IconChest,
+  IconDossier,
+  IconEye,
+  IconMap,
+  IconTree,
+  IconWeapon,
+  TitleEmblemSvg,
+} from './Icons';
 
-export type MetaTab = 'regions' | 'arsenal' | 'tree' | 'chests';
+export type MetaTab = 'regions' | 'arsenal' | 'tree' | 'chests' | 'dossier';
 
 interface TitleOverlayProps {
   profile: MetaProfile;
   isMetaOpen: boolean;
   onStart: () => void;
+  onStartSandbox: () => void;
   onOpenMeta: (tab: MetaTab) => void;
   onToggleVistaDetail: () => void;
 }
@@ -21,15 +32,17 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   profile,
   isMetaOpen,
   onStart,
+  onStartSandbox,
   onOpenMeta,
   onToggleVistaDetail,
 }) => {
+  const sandboxUnlocked = profile.unlockedSkillIds.includes('sys_sandbox');
   const region = REGION_MAP[profile.selectedRegionId] ?? Object.values(REGION_MAP)[0];
   const difficulty = DIFFICULTIES[profile.selectedDifficulty];
   const cls = CLASS_MAP[profile.activeClassId] ?? CLASS_MAP.scavenger;
   const totalChests = Object.values(profile.ownedChests).reduce((s, n) => s + n, 0);
+  const claimableCount = useMemo(() => countClaimableMilestones(profile), [profile]);
 
-  // Enter / Space 快捷開始部署（僅在主畫面無子彈窗開啟時生效）
   useEffect(() => {
     if (isMetaOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -44,7 +57,6 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
-      {/* 左側漸層暗幕確保文字對比度 >= 4.5:1，右側完整透出 3D 恐怖廢墟大樓與窗內剪影實景 */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -53,13 +65,11 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         }}
       />
 
-      {/* 左側主視覺與部署控制區（手機端自動收緊間距並保留右側視角拖曳透窗） */}
       <div className="relative z-10 flex-1 flex items-center px-5 sm:px-8 md:px-14 lg:px-16 overflow-y-auto py-4">
-        <div className="w-full max-w-[390px] sm:max-w-[430px] pointer-events-auto flex flex-col gap-4 sm:gap-6">
+        <div className="w-full max-w-[390px] sm:max-w-[430px] pointer-events-auto flex flex-col gap-4 sm:gap-5">
           <TitleEmblemSvg className="w-[260px] sm:w-[340px] max-w-full h-auto" />
 
-          {/* 當前部署摘要（無膠囊框線、純淨排版分隔） */}
-          <div className="flex flex-col gap-2 border-y border-slate-700/60 py-3 sm:py-4">
+          <div className="flex flex-col gap-2 border-y border-slate-700/60 py-3 sm:py-3.5">
             <div className="flex items-baseline justify-between text-xs sm:text-sm">
               <span className="text-slate-400">目標區域</span>
               <span className="font-semibold text-slate-100">
@@ -86,8 +96,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             </div>
           </div>
 
-          {/* 主操作：單一顯著主要 CTA */}
-          <div className="flex flex-col gap-2.5 sm:gap-3">
+          <div className="flex flex-col gap-2.5">
             <button
               type="button"
               data-start="true"
@@ -97,9 +106,18 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <span>開始部署</span>
               <span className="hidden sm:inline font-mono text-xs opacity-75">[ENTER]</span>
             </button>
+            {sandboxUnlocked && (
+              <button
+                type="button"
+                data-testid="start-sandbox-btn"
+                onClick={onStartSandbox}
+                className="w-full py-2 px-4 bg-[#10202b]/95 hover:bg-[#173040] border border-cyan-500/70 text-cyan-200 font-semibold text-xs tracking-wider transition-colors cursor-pointer"
+              >
+                進入戰術模擬場（自由刷怪與 DPS 實測）
+              </button>
+            )}
 
-            {/* 次要元進度入口（精簡 4 格整齊排列） */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => onOpenMeta('regions')}
@@ -132,9 +150,21 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 <IconChest className="w-4 h-4 text-amber-300 shrink-0" />
                 <span>補給箱 ({totalChests})</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onOpenMeta('dossier')}
+                className="col-span-2 py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <IconDossier className="w-4 h-4 text-violet-400 shrink-0" />
+                <span>戰術檔案與里程碑</span>
+                {claimableCount > 0 && (
+                  <span className="px-1.5 py-0.5 bg-amber-500 text-slate-950 font-mono text-[10px] font-bold">
+                    +{claimableCount}
+                  </span>
+                )}
+              </button>
             </div>
 
-            {/* 遠景細節開關（依地表都市／地下環境自動顯示對應敘述，即時生效） */}
             <button
               type="button"
               data-testid="toggle-vista-detail"
@@ -161,13 +191,12 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         </div>
       </div>
 
-      {/* 底部平直無框操作提示（符合 Title Screen 安全邊距與高對比規範） */}
       <div className="relative z-10 px-5 sm:px-8 md:px-14 lg:px-16 pb-4 sm:pb-6 flex items-center justify-between text-[11px] sm:text-xs text-slate-300 hud-text-shadow">
         <p className="tracking-wide">
-          拖曳畫面旋轉視角 · WASD／搖桿移動 · Space 跳躍 · Shift 技能 · 武器自動鎖敵
+          拖曳旋轉視角 · C 回正 · WASD 移動 · Space 跳躍 · Shift 技能 · N 雷達 · 武器自動鎖敵
         </p>
         <p className="hidden md:block font-mono tabular-nums text-slate-200">
-          歷史最高第 {profile.lifetimeStats.highestWave} 尸潮 · 累計擊殺 {profile.lifetimeStats.totalKills}
+          最高第 {profile.lifetimeStats.highestWave} 尸潮 · 累計擊殺 {profile.lifetimeStats.totalKills}
         </p>
       </div>
     </div>
