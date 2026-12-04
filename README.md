@@ -1,22 +1,42 @@
-# 潮蚀协议（Tide Erosion Protocol）
+# 潮蚀协议 · Tide Erosion Protocol
 
-僵尸末世尸潮生存动作 RPG 实机原型。
-
-## 技术栈
-
-- React 19 + Vite 8 + TypeScript 7
-- Three.js 0.187
+僵尸末世尸潮生存动作 RPG 实机原型。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
 
 ## 本地运行
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000
-npm run lint     # tsc --noEmit
-npm run build    # vite build
+npm run dev      # 端口 3000
 ```
 
-## 当前底座状态
+校验命令：
 
-- 已从旧作剥离剧情、角色、敌人、遗物、房间与旧 UI；仅保留可复用的 3D 渲染底座：渲染器与软 GPU 探测、PMREM 环境反射、三点布光、分组、零 GC 实例化粒子池、统一输入中枢、跟随相机与主循环。
-- 地图、角色、HUD 与玩法按《潮蚀协议》GDD 后续重做。
+```bash
+npm run lint    # tsc --noEmit
+npm test        # rules 规则测试（node:test + tsx）
+npm run build   # 生产构建
+```
+
+## 目录结构
+
+```
+src/
+  App.tsx                     # 顶层挂载与流程编排
+  components/                 # HUD、面板与弹窗（战区选择、模块抽取、技能树、补给箱等）
+  game/
+    data/                     # 区域、武器、装备、模块、技能树、类型定义（口径对齐 GDD）
+    engine/                   # 渲染器、场景搭建、模型、纹理、粒子池、输入、音频、主引擎
+    logic/                    # 物理、抽池、掉落、元进度、属性、技能树布局、规则测试
+public/assets/aistudio/      # 运行期文案 / GDD 文本资产
+```
+
+## 开发口径
+
+- 玩法、数值、命名、区域、装备、怪物口径以随附 GDD 为准；GDD 标注〔待补〕的缺口保留待补，不臆造数字。
+- 保留现有 3D 渲染底座逻辑，在其上扩展；每阶段结束保持 `lint` 0 错、测试通过、`build` 成功。
+- 提交到 `main`，提交信息说明本阶段完成的模块。
+
+## 仓库
+
+- 远端：https://github.com/lisjfixm/tide-protocol
+- 默认分支：`main`
