@@ -1,0 +1,129 @@
+/**
+ * 《潮蝕協議》每日戰術懸賞合約系統（Section 35）
+ * 依本機日期確定性生成 3 項當日合約，完成可領取額外 CR 與補給箱，跨日自動刷新
+ */
+import type { ChestTier } from './types';
+
+export type DailyContractMetric =
+  | 'kills'
+  | 'elites'
+  | 'bosses'
+  | 'victories'
+  | 'streak'
+  | 'damage'
+  | 'runs';
+
+export interface DailyContractDef {
+  id: string;
+  title: string;
+  description: string;
+  metric: DailyContractMetric;
+  target: number;
+  rewardCR: number;
+  rewardChest?: ChestTier;
+}
+
+const CONTRACT_POOL: DailyContractDef[] = [
+  {
+    id: 'dc_kills_120',
+    title: '街區淨化任務',
+    description: '今日累計擊殺 120 名感染者',
+    metric: 'kills',
+    target: 120,
+    rewardCR: 90,
+    rewardChest: 'common',
+  },
+  {
+    id: 'dc_kills_300',
+    title: '深度尸潮清剿',
+    description: '今日累計擊殺 300 名感染者',
+    metric: 'kills',
+    target: 300,
+    rewardCR: 180,
+    rewardChest: 'refined',
+  },
+  {
+    id: 'dc_elites_5',
+    title: '變異體獵殺令',
+    description: '今日累計擊殺 5 名精英變異感染者',
+    metric: 'elites',
+    target: 5,
+    rewardCR: 140,
+    rewardChest: 'common',
+  },
+  {
+    id: 'dc_boss_1',
+    title: '首領斬首行動',
+    description: '今日討伐 1 名區域首領',
+    metric: 'bosses',
+    target: 1,
+    rewardCR: 160,
+    rewardChest: 'refined',
+  },
+  {
+    id: 'dc_victory_1',
+    title: '防線壓制驗收',
+    description: '今日完成 1 次任意戰區通關勝利',
+    metric: 'victories',
+    target: 1,
+    rewardCR: 150,
+    rewardChest: 'common',
+  },
+  {
+    id: 'dc_streak_25',
+    title: '高壓連殺檢定',
+    description: '單局達成 25 連殺動能',
+    metric: 'streak',
+    target: 25,
+    rewardCR: 130,
+    rewardChest: 'common',
+  },
+  {
+    id: 'dc_damage_25k',
+    title: '重火力傾瀉',
+    description: '今日累計造成 25,000 點總傷害',
+    metric: 'damage',
+    target: 25000,
+    rewardCR: 145,
+    rewardChest: 'common',
+  },
+  {
+    id: 'dc_runs_2',
+    title: '雙重前線部署',
+    description: '今日完成 2 次戰區出擊行動',
+    metric: 'runs',
+    target: 2,
+    rewardCR: 100,
+    rewardChest: 'common',
+  },
+];
+
+export function getTodayDateKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function hashDateKey(dateKey: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < dateKey.length; i++) {
+    h ^= dateKey.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+/** 依 YYYY-MM-DD 確定性抽出 3 項不重複每日戰術合約 */
+export function generateDailyContracts(dateKey: string): DailyContractDef[] {
+  const seed = hashDateKey(dateKey);
+  const pool = [...CONTRACT_POOL];
+  const picked: DailyContractDef[] = [];
+  let s = seed || 1337;
+  for (let i = 0; i < 3 && pool.length > 0; i++) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const idx = s % pool.length;
+    picked.push(pool.splice(idx, 1)[0]);
+  }
+  return picked;
+}

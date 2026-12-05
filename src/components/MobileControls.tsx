@@ -12,6 +12,7 @@ interface MobileControlsProps {
   onJumpDown: () => void;
   onJumpUp: () => void;
   onSkill: () => void;
+  floatingJoystick?: boolean;
 }
 
 const MAX_RADIUS = 44;
@@ -23,6 +24,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onJumpDown,
   onJumpUp,
   onSkill,
+  floatingJoystick = false,
 }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
@@ -55,14 +57,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     e.stopPropagation();
     if (activePointerId.current !== null) return;
     activePointerId.current = e.pointerId;
-    const rect = padRef.current?.getBoundingClientRect();
-    if (rect) {
-      centerRef.current = {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-      };
-    } else {
+    if (floatingJoystick) {
       centerRef.current = { x: e.clientX, y: e.clientY };
+    } else {
+      const rect = padRef.current?.getBoundingClientRect();
+      centerRef.current = rect
+        ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+        : { x: e.clientX, y: e.clientY };
     }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);

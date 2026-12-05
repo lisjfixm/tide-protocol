@@ -20,11 +20,13 @@ import {
   applyLoadoutPreset,
   autoEquipBestLoadout,
   claimAllMilestones,
+  claimDailyContract,
   claimMilestone,
   importProfileJson,
   loadProfile,
   openSupplyChest,
   openSupplyChestsBatch,
+  recordRunMasteryAndContracts,
   resetProfile,
   saveLoadoutPreset,
   saveProfile,
@@ -32,6 +34,7 @@ import {
   toggleEquipWeapon,
   unlockSkillNode,
   upgradeAccessoryLevel,
+  upgradeAllAffordableGear,
   upgradeArmorLevel,
   upgradeWeaponLevel,
   type MetaProfile,
@@ -45,6 +48,17 @@ export default function App() {
   const profileRef = useRef<MetaProfile>(profile);
   const [snapshot, setSnapshot] = useState<RunStatsSnapshot | null>(null);
   const [metaTab, setMetaTab] = useState<MetaTab | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const pushToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -96,11 +110,15 @@ export default function App() {
             isEndless: Boolean(res.isEndless),
             timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
           };
-          return {
+          const baseUpdated: MetaProfile = {
             ...prev,
             credits: prev.credits + res.creditsEarned,
             ownedChests: nextChests,
             clearedRegions: cleared,
+            regionBestWave: {
+              ...(prev.regionBestWave ?? {}),
+              [res.regionId]: Math.max(prev.regionBestWave?.[res.regionId] ?? 0, res.wave),
+            },
             recentRuns: [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10),
             lifetimeStats: {
               ...prev.lifetimeStats,
@@ -116,6 +134,15 @@ export default function App() {
               clearedNightmareRegions: nextNightmare,
             },
           };
+          return recordRunMasteryAndContracts(baseUpdated, {
+            kills: res.kills,
+            elitesKilled: res.elitesKilled,
+            bossesKilled: res.bossesKilled,
+            maxKillStreak: res.maxKillStreak,
+            damageDealt: res.damageDealt,
+            victory: res.victory,
+            weaponTelemetry: res.weaponTelemetry ?? [],
+          });
         });
       },
     );
@@ -148,7 +175,8 @@ export default function App() {
     const next = !engine.sound.isMuted();
     engine.sound.setMuted(next);
     setSnapshot((prev) => (prev ? { ...prev, muted: next } : prev));
-  }, []);
+    commitProfile((prev) => ({ ...prev, mutedPref: next }));
+  }, [commitProfile]);
 
   const handleToggleVistaDetail = useCallback(() => {
     commitProfile((prev) => {
@@ -232,6 +260,18 @@ export default function App() {
     [commitProfile],
   );
 
+  const handleUpgradeAllGear = useCallback(() => {
+    commitProfile((prev) => {
+      const res = upgradeAllAffordableGear(prev);
+      if (res.ok) {
+        pushToast(`一鍵強化完成：升級 ${res.upgradedCount} 件裝備（消耗 ${res.totalSpentCR.toLocaleString()} CR）`);
+        return res.profile;
+      }
+      pushToast('目前沒有滿足信用點與份數條件的可升級護甲或飾品。');
+      return prev;
+    });
+  }, [commitProfile, pushToast]);
+
   const handleUpgradeAccessory = useCallback(
     (accessoryId: string) => {
       commitProfile((prev) => {
@@ -245,19 +285,22 @@ export default function App() {
   const handleSavePreset = useCallback(
     (slotIndex: number) => {
       commitProfile((prev) => saveLoadoutPreset(prev, slotIndex));
+      pushToast(`已儲存目前配置至預設方案 #${slotIndex + 1}。`);
     },
-    [commitProfile],
+    [commitProfile, pushToast],
   );
 
   const handleAutoEquipBest = useCallback(() => {
     commitProfile((prev) => autoEquipBestLoadout(prev));
-  }, [commitProfile]);
+    pushToast('已自動套用當前最高戰力武器、護甲與飾品配置。');
+  }, [commitProfile, pushToast]);
 
   const handleApplyPreset = useCallback(
     (slotIndex: number) => {
       commitProfile((prev) => applyLoadoutPreset(prev, slotIndex));
+      pushToast(`已切換至預設方案 #${slotIndex + 1}。`);
     },
-    [commitProfile],
+    [commitProfile, pushToast],
   );
 
   const handleSelectClass = useCallback(
@@ -312,12 +355,33 @@ export default function App() {
     [commitProfile],
   );
 
+  const handleClaimDailyContract = useCallback(
+    (contractId: string) => {
+      commitProfile((prev) => {
+        const res = claimDailyContract(prev, contractId);
+        return res.ok ? res.profile : prev;
+      });
+    },
+    [commitProfile],
+  );
+
+  const handleUpdatePrefs = useCallback(
+    (patch: { screenShakeScale?: number; colorblindMode?: boolean; floatingJoystick?: boolean }) => {
+      commitProfile((prev) => ({ ...prev, ...patch }));
+    },
+    [commitProfile],
+  );
+
   const handleClaimAllMilestones = useCallback(() => {
     commitProfile((prev) => {
       const res = claimAllMilestones(prev);
-      return res.ok ? res.profile : prev;
+      if (res.ok) {
+        pushToast(`已領取 ${res.count} 項里程碑獎勵，共入帳 +${res.totalCR.toLocaleString()} CR。`);
+        return res.profile;
+      }
+      return prev;
     });
-  }, [commitProfile]);
+  }, [commitProfile, pushToast]);
 
   const handleImportProfile = useCallback(
     (rawJson: string): { ok: boolean; reason?: string } => {
@@ -366,6 +430,7 @@ export default function App() {
         <MetaHubModal
           initialTab={metaTab}
           profile={profile}
+          toastMessage={toastMessage}
           onClose={() => setMetaTab(null)}
           onDeploy={handleStart}
           onSelectRegion={handleSelectRegion}
@@ -375,6 +440,7 @@ export default function App() {
           onUpgradeArmor={handleUpgradeArmor}
           onEquipAccessory={handleEquipAccessory}
           onUpgradeAccessory={handleUpgradeAccessory}
+          onUpgradeAllGear={handleUpgradeAllGear}
           onSelectClass={handleSelectClass}
           onSavePreset={handleSavePreset}
           onApplyPreset={handleApplyPreset}
@@ -384,6 +450,8 @@ export default function App() {
           onOpenChestBatch={handleOpenChestBatch}
           onClaimMilestone={handleClaimMilestone}
           onClaimAllMilestones={handleClaimAllMilestones}
+          onClaimDailyContract={handleClaimDailyContract}
+          onUpdatePrefs={handleUpdatePrefs}
           onImportProfile={handleImportProfile}
           onResetProfile={handleResetProfile}
         />
@@ -398,6 +466,7 @@ export default function App() {
           showTouchControls={showTouchControls}
           showRadar={profile.showRadar}
           showDamageNumbers={profile.showDamageNumbers}
+          colorblindMode={profile.colorblindMode}
           onToggleMute={handleToggleMute}
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
@@ -409,6 +478,10 @@ export default function App() {
           onSandboxClear={() => engineRef.current?.sandboxClearField()}
           onSandboxSetWave={(w) => engineRef.current?.sandboxSetWave(w)}
           onSandboxResetCooldowns={() => engineRef.current?.sandboxResetCooldowns()}
+          onSandboxBossRush={() => engineRef.current?.sandboxSpawnBossRush()}
+          onCallWaveEarly={() => engineRef.current?.callNextWaveEarly()}
+          onFieldTerminalBuy={(kind) => engineRef.current?.purchaseFieldTerminal(kind)}
+          onFieldTerminalClose={() => engineRef.current?.closeFieldTerminal()}
         />
       )}
 
@@ -420,6 +493,7 @@ export default function App() {
           onJumpDown={() => engineRef.current?.triggerVirtualJump()}
           onJumpUp={() => engineRef.current?.releaseVirtualJump()}
           onSkill={() => engineRef.current?.triggerVirtualSkill()}
+          floatingJoystick={profile.floatingJoystick}
         />
       )}
 

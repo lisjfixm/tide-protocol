@@ -26,6 +26,7 @@ import type { MetaTab } from './TitleOverlay';
 interface MetaHubModalProps {
   initialTab: MetaTab;
   profile: MetaProfile;
+  toastMessage?: string | null;
   onClose: () => void;
   onDeploy: () => void;
   onSelectRegion: (regionId: string, difficulty: DifficultyId) => void;
@@ -35,6 +36,7 @@ interface MetaHubModalProps {
   onUpgradeArmor: (armorId: string) => void;
   onEquipAccessory: (kind: 'amulet' | 'ring', id: string) => void;
   onUpgradeAccessory: (accessoryId: string) => void;
+  onUpgradeAllGear: () => void;
   onSelectClass: (classId: string) => void;
   onSavePreset: (slotIndex: number) => void;
   onApplyPreset: (slotIndex: number) => void;
@@ -44,6 +46,8 @@ interface MetaHubModalProps {
   onOpenChestBatch: (tier: ChestTier, count: number) => ChestDropResult[];
   onClaimMilestone: (milestoneId: string) => void;
   onClaimAllMilestones: () => void;
+  onClaimDailyContract: (contractId: string) => void;
+  onUpdatePrefs: (patch: { screenShakeScale?: number; colorblindMode?: boolean; floatingJoystick?: boolean }) => void;
   onImportProfile: (rawJson: string) => { ok: boolean; reason?: string };
   onResetProfile: () => void;
 }
@@ -51,6 +55,7 @@ interface MetaHubModalProps {
 export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   initialTab,
   profile,
+  toastMessage,
   onClose,
   onDeploy,
   onSelectRegion,
@@ -60,6 +65,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onUpgradeArmor,
   onEquipAccessory,
   onUpgradeAccessory,
+  onUpgradeAllGear,
   onSelectClass,
   onSavePreset,
   onApplyPreset,
@@ -69,6 +75,8 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onOpenChestBatch,
   onClaimMilestone,
   onClaimAllMilestones,
+  onClaimDailyContract,
+  onUpdatePrefs,
   onImportProfile,
   onResetProfile,
 }) => {
@@ -94,7 +102,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
       aria-label="作戰整備與元進度中心"
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-2 sm:p-4 md:p-6"
     >
-      <div className="relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden">
+      <div className="animate-modal-enter relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden">
         {/* 頂部戰術導覽與資產列 */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0a0e13]">
           <div className="flex items-center gap-1.5 overflow-x-auto">
@@ -141,6 +149,14 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
           </div>
         </div>
 
+        {/* 全域戰術操作回饋 Toast */}
+        {toastMessage && (
+          <div className="animate-hud-slide px-4 py-2 bg-[#132018] border-b border-lime-600/70 text-xs font-semibold text-lime-300 flex items-center justify-between">
+            <span>{toastMessage}</span>
+            <span className="font-mono text-[10px] text-lime-400/80">SYNCED</span>
+          </div>
+        )}
+
         {/* 主內容捲動工作區 */}
         <div className="flex-1 overflow-y-auto tactical-scroll p-4 sm:p-5">
           {tab === 'regions' && (
@@ -161,6 +177,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
               onUpgradeArmor={onUpgradeArmor}
               onEquipAccessory={onEquipAccessory}
               onUpgradeAccessory={onUpgradeAccessory}
+              onUpgradeAllGear={onUpgradeAllGear}
               onSelectClass={onSelectClass}
               onSavePreset={onSavePreset}
               onApplyPreset={onApplyPreset}
@@ -191,6 +208,8 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
               profile={profile}
               onClaimMilestone={onClaimMilestone}
               onClaimAllMilestones={onClaimAllMilestones}
+              onClaimDailyContract={onClaimDailyContract}
+              onUpdatePrefs={onUpdatePrefs}
               onImportProfile={onImportProfile}
               onResetProfile={onResetProfile}
             />

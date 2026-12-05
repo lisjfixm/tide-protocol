@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useMemo } from 'react';
 import { CLASS_MAP } from '../game/data/equipment';
-import { countClaimableMilestones } from '../game/data/milestones';
+import { countClaimableMilestones, evaluateMilestones } from '../game/data/milestones';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
 import type { MetaProfile } from '../game/logic/metaStore';
 import {
@@ -42,6 +42,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   const cls = CLASS_MAP[profile.activeClassId] ?? CLASS_MAP.scavenger;
   const totalChests = Object.values(profile.ownedChests).reduce((s, n) => s + n, 0);
   const claimableCount = useMemo(() => countClaimableMilestones(profile), [profile]);
+  const completedMilestones = useMemo(() => evaluateMilestones(profile).filter((m) => m.completed).length, [profile]);
 
   useEffect(() => {
     if (isMetaOpen) return;
@@ -101,7 +102,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               type="button"
               data-start="true"
               onClick={onStart}
-              className="w-full py-3 sm:py-3.5 px-6 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-[#0d1014] font-bold text-sm sm:text-base tracking-widest transition-colors cursor-pointer flex items-center justify-center gap-3 shadow-[0_6px_24px_rgba(217,119,6,0.28)]"
+              className="tactical-cut w-full py-3 sm:py-3.5 px-6 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-[#0d1014] font-bold text-sm sm:text-base tracking-widest transition-colors cursor-pointer flex items-center justify-center gap-3 shadow-[0_6px_24px_rgba(217,119,6,0.28)]"
             >
               <span>開始部署</span>
               <span className="hidden sm:inline font-mono text-xs opacity-75">[ENTER]</span>
@@ -196,7 +197,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
           拖曳旋轉視角 · C 回正 · WASD 移動 · Space 跳躍 · Shift 技能 · N 雷達 · 武器自動鎖敵
         </p>
         <p className="hidden md:block font-mono tabular-nums text-slate-200">
-          最高第 {profile.lifetimeStats.highestWave} 尸潮 · 累計擊殺 {profile.lifetimeStats.totalKills}
+          已壓制 {profile.clearedRegions.length}/8 戰區 · 里程碑 {completedMilestones}/96 · 最高 W{profile.lifetimeStats.highestWave}
         </p>
       </div>
     </div>

@@ -7,9 +7,10 @@ import type { RadarSnapshot } from '../game/data/types';
 interface TacticalRadarProps {
   radar: RadarSnapshot;
   showTouchControls: boolean;
+  colorblindMode?: boolean;
 }
 
-export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, showTouchControls }) => {
+export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, showTouchControls, colorblindMode = false }) => {
   const size = 126;
   const pad = 10;
   const inner = size - pad * 2;
@@ -22,9 +23,24 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
   const px = Math.max(pad, Math.min(size - pad, mapX(radar.px)));
   const py = Math.max(pad, Math.min(size - pad, mapY(radar.pz)));
 
-  // 玩家朝向指示箭頭
+  // 玩家朝向指示箭頭與 60° 戰術掃描扇區（FOV Cone）
   const dirX = Math.sin(radar.pYaw) * 9;
   const dirY = Math.cos(radar.pYaw) * 9;
+  const coneRadius = 22;
+  const coneHalfAngle = Math.PI / 6;
+  const coneL_X = px + Math.sin(radar.pYaw - coneHalfAngle) * coneRadius;
+  const coneL_Y = py + Math.cos(radar.pYaw - coneHalfAngle) * coneRadius;
+  const coneR_X = px + Math.sin(radar.pYaw + coneHalfAngle) * coneRadius;
+  const coneR_Y = py + Math.cos(radar.pYaw + coneHalfAngle) * coneRadius;
+
+  let enemyCount = 0;
+  let hasBoss = false;
+  let hasPod = false;
+  for (const ent of radar.entities) {
+    if (ent.kind === 'enemy' || ent.kind === 'elite' || ent.kind === 'boss') enemyCount += 1;
+    if (ent.kind === 'boss') hasBoss = true;
+    if (ent.kind === 'supply_pod') hasPod = true;
+  }
 
   return (
     <div
@@ -35,9 +51,21 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
       }`}
       aria-label="戰術雷達"
     >
-      <div className="px-2 py-0.5 border-b border-slate-800/90 flex items-center justify-between text-[9px] font-mono text-slate-400">
-        <span>RADAR</span>
-        <span>[N]</span>
+      <div className="px-2 py-0.5 border-b border-slate-800/90 flex items-center justify-between gap-1 text-[9px] font-mono text-slate-400">
+        <span className="flex items-center gap-1">
+          <span>RADAR</span>
+          {hasBoss && (
+            <span className="px-1 bg-red-950/90 border border-red-500/70 text-red-300 font-bold">
+              BOSS
+            </span>
+          )}
+          {hasPod && (
+            <span className="px-1 bg-cyan-950/90 border border-cyan-500/70 text-cyan-300 font-bold">
+              POD
+            </span>
+          )}
+        </span>
+        <span className="tabular-nums text-slate-300">{enemyCount}敵 · [N]</span>
       </div>
       <svg
         width={size}
@@ -106,7 +134,7 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
             return <circle key={idx} cx={ex} cy={ey} r={2.6} fill="#f59e0b" stroke="#fef08a" strokeWidth="0.7" />;
           }
           if (ent.kind === 'enemy') {
-            return <circle key={idx} cx={ex} cy={ey} r={1.8} fill="#f87171" fillOpacity="0.88" />;
+            return <circle key={idx} cx={ex} cy={ey} r={1.8} fill={colorblindMode ? '#f97316' : '#f87171'} fillOpacity="0.9" />;
           }
           if (ent.kind === 'heart') {
             return <circle key={idx} cx={ex} cy={ey} r={1.8} fill="#22c55e" />;
@@ -117,7 +145,13 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
           return <circle key={idx} cx={ex} cy={ey} r={1.1} fill="#38bdf8" fillOpacity="0.65" />;
         })}
 
-        {/* 玩家朝向與中心定位點 */}
+        {/* 玩家朝向 60° 戰術掃描扇區與中心定位點 */}
+        <path
+          d={`M ${px} ${py} L ${coneL_X} ${coneL_Y} A ${coneRadius} ${coneRadius} 0 0 0 ${coneR_X} ${coneR_Y} Z`}
+          fill="rgba(56,189,248,0.14)"
+          stroke="rgba(56,189,248,0.32)"
+          strokeWidth="0.7"
+        />
         <line
           x1={px}
           y1={py}

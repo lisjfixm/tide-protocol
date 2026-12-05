@@ -59,10 +59,13 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   const mm = String(Math.floor(snapshot.elapsedSec / 60)).padStart(2, '0');
   const ss = String(snapshot.elapsedSec % 60).padStart(2, '0');
   const totalModStacks = snapshot.acquiredModules.reduce((s, m) => s + m.count, 0);
+  const sortedWeaponTelemetry = [...snapshot.weaponTelemetry].sort((a, b) => b.damage - a.damage);
   const totalWeaponDmg = Math.max(
     1,
-    snapshot.weaponTelemetry.reduce((sum, w) => sum + w.damage, 0),
+    sortedWeaponTelemetry.reduce((sum, w) => sum + w.damage, 0),
   );
+  const avgDps = Math.round(snapshot.damageDealt / Math.max(1, snapshot.elapsedSec));
+  const killsPerMin = (snapshot.kills / Math.max(1 / 60, snapshot.elapsedSec / 60)).toFixed(1);
 
   return (
     <div
@@ -71,7 +74,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
       aria-label={title}
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-4"
     >
-      <div className="relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll">
+      <div className="animate-modal-enter relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll">
         <CornerBrackets color={accentColor} />
         <div
           className="absolute top-0 left-0 right-0 h-[2px]"
@@ -105,6 +108,11 @@ export const StatusModal: React.FC<StatusModalProps> = ({
           <MetricTile label="造成傷害" value={snapshot.damageDealt.toLocaleString()} />
           <MetricTile label="承受傷害" value={snapshot.damageTaken.toLocaleString()} />
           <MetricTile label="精英／首領" value={`${snapshot.elitesKilled} / ${snapshot.bossesKilled}`} />
+          <div className="col-span-2 sm:col-span-3 pt-2 mt-0.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400">
+            <span>平均輸出 <b className="text-amber-300">{avgDps.toLocaleString()} DPS</b></span>
+            <span>殲滅效率 <b className="text-slate-200">{killsPerMin} 殺/分</b></span>
+            <span>淨傷比 <b className="text-lime-300">{(snapshot.damageDealt / Math.max(1, snapshot.damageTaken)).toFixed(1)}x</b></span>
+          </div>
         </div>
 
         {/* 武器傷害占比分析條 */}
@@ -115,7 +123,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               <span className="font-mono tabular-nums text-slate-500">傷害 / 占比 / 擊殺</span>
             </div>
             <div className="flex flex-col gap-2">
-              {snapshot.weaponTelemetry.map((item) => {
+              {sortedWeaponTelemetry.map((item, idx) => {
                 const def = WEAPON_MAP[item.weaponId];
                 if (!def) return null;
                 const pct = Math.min(100, (item.damage / totalWeaponDmg) * 100);
@@ -123,8 +131,13 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                 return (
                   <div key={item.weaponId} className="flex flex-col gap-1">
                     <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-                      <span className="font-sans font-semibold" style={{ color }}>
-                        {def.name}
+                      <span className="inline-flex items-center gap-1.5 font-sans font-semibold" style={{ color }}>
+                        <span>{def.name}</span>
+                        {idx === 0 && item.damage > 0 && (
+                          <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-amber-500/20 border border-amber-500/50 text-amber-300">
+                            MVP
+                          </span>
+                        )}
                       </span>
                       <span className="text-slate-300">
                         {item.damage.toLocaleString()} ({pct.toFixed(0)}%) · {item.kills} 殺
@@ -243,7 +256,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
             <button
               type="button"
               onClick={onResume}
-              className="w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+              className="tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
             >
               繼續行動
             </button>
@@ -254,7 +267,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                   type="button"
                   data-testid="continue-endless-btn"
                   onClick={onContinueEndless}
-                  className="w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+                  className="tactical-cut w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
                 >
                   進入無盡超載尸潮（保留獎勵繼續挑戰）
                 </button>
@@ -263,7 +276,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                 type="button"
                 data-start="true"
                 onClick={onRestart}
-                className="w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+                className="tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
               >
                 再次部署
               </button>

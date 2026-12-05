@@ -474,6 +474,10 @@ export interface RunStatsSnapshot {
   hazardWarning: string | null;
   waveBanner: string | null;
   activeSupplyPod: { progress: number; kindLabel: string } | null;
+  waveRestCountdown: number;
+  canCallWaveEarly: boolean;
+  fieldTerminal: FieldTerminalState | null;
+  perf: PerfTelemetry | null;
   activeWeaponIds: string[];
   weaponCooldownProgress: Record<string, number>;
   weaponTelemetry: WeaponTelemetryItem[];
@@ -545,4 +549,37 @@ export interface MilestoneDef {
   description: string;
   target: number;
   rewardCR: number;
+}
+
+
+export type EliteAffix = 'swift' | 'armored' | 'twin' | 'pulse';
+
+export const ELITE_AFFIX_LABEL: Record<EliteAffix, string> = {
+  swift: '疾行',
+  armored: '重甲',
+  twin: '雙生分裂',
+  pulse: '脈衝外殼',
+};
+
+export interface FieldTerminalState {
+  runCredits: number;
+  healCost: number;
+  rerollCost: number;
+  banishCost: number;
+  shieldCost: number;
+}
+
+export interface PerfTelemetry {
+  fps: number;
+  frameMs: number;
+  drawCalls: number;
+  enemies: number;
+  projectiles: number;
+  pickups: number;
+}
+
+export interface WeaponMasteryEntry {
+  totalDamage: number;
+  totalKills: number;
+  runsUsed: number;
 }

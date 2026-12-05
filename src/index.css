@@ -41,6 +41,11 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92), 0 0 8px rgba(0, 0, 0, 0.65);
 }
 
+/* 軍規切角主按鈕（零 backdrop-filter） */
+.tactical-cut {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+
 /* Custom thin tactical scrollbars inside modals */
 .tactical-scroll::-webkit-scrollbar {
   width: 6px;
@@ -69,6 +74,31 @@
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes modal-enter {
+  0% { opacity: 0; transform: translateY(8px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes card-deal-enter {
+  0% { opacity: 0; transform: translateY(16px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes hud-slide-in {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes low-hp-pulse {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+@keyframes rarity-sheen {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  100% { transform: translateX(260%) skewX(-22deg); }
+}
+
 .animate-crate-decrypt {
   animation: crate-decrypt-pulse 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -77,10 +107,34 @@
   animation: loot-reveal-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.animate-modal-enter {
+  animation: modal-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-card-deal {
+  animation: card-deal-enter 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-hud-slide {
+  animation: hud-slide-in 0.18s ease-out;
+}
+
+.animate-low-hp {
+  animation: low-hp-pulse 1.5s ease-in-out infinite;
+}
+
+.rarity-sheen-bar {
+  animation: rarity-sheen 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-crate-decrypt,
-  .animate-loot-reveal {
+  .animate-loot-reveal,
+  .animate-modal-enter,
+  .animate-card-deal,
+  .animate-hud-slide,
+  .animate-low-hp,
+  .rarity-sheen-bar {
     animation: none;
   }
 }
-

@@ -2,7 +2,7 @@
  * 《潮蝕協議》零依賴程序化 Web Audio 音效合成器（v0.2.0 強化版）
  * 支援按類型節流防爆音、元素差異化射擊音色、首領狂暴號角、勝利／撤離和弦與開箱解碼音效
  */
-import type { ElementType } from '../data/types';
+import type { ElementType, Rarity } from '../data/types';
 
 export class SoundSynth {
   private ctx: AudioContext | null = null;
@@ -166,6 +166,29 @@ export class SoundSynth {
     this.playTone(587, 784, 0.18, 'sine', 0.07, 0.1);
   }
 
+  /** v2.0.0：依戰利品稀有度演奏漸進式解碼和弦 */
+  public playRarityReveal(rarity: Rarity) {
+    if (rarity === 'mythic') {
+      this.playTone(523, 659, 0.16, 'triangle', 0.08, 0);
+      this.playTone(659, 784, 0.18, 'triangle', 0.08, 0.09);
+      this.playTone(784, 1046, 0.24, 'sine', 0.085, 0.18);
+      this.playTone(1046, 1318, 0.34, 'sine', 0.08, 0.28);
+      return;
+    }
+    if (rarity === 'elite') {
+      this.playTone(440, 554, 0.14, 'triangle', 0.075, 0);
+      this.playTone(554, 659, 0.16, 'triangle', 0.075, 0.09);
+      this.playTone(659, 880, 0.26, 'sine', 0.08, 0.18);
+      return;
+    }
+    if (rarity === 'advanced') {
+      this.playTone(392, 523, 0.13, 'triangle', 0.07, 0);
+      this.playTone(523, 659, 0.2, 'sine', 0.07, 0.09);
+      return;
+    }
+    this.playChestOpen();
+  }
+
   public playSupplyDrop() {
     this.playTone(520, 320, 0.16, 'sine', 0.065, 0);
     this.playTone(640, 960, 0.22, 'triangle', 0.07, 0.12);
@@ -174,6 +197,12 @@ export class SoundSynth {
   public playStreakMilestone() {
     this.playTone(523, 659, 0.1, 'triangle', 0.065, 0);
     this.playTone(659, 784, 0.14, 'sine', 0.065, 0.08);
+  }
+
+  public playLowHpWarn() {
+    if (!this.throttle('lowhp', 2400)) return;
+    this.playTone(130, 95, 0.14, 'sine', 0.05, 0);
+    this.playTone(130, 95, 0.14, 'sine', 0.04, 0.18);
   }
 
   public dispose() {

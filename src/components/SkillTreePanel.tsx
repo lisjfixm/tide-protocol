@@ -155,6 +155,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
 }) => {
   const graph = useMemo(() => buildSkillTreeGraph(), []);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showTreeBonus, setShowTreeBonus] = useState(false);
   const unlockedSet = useMemo(
     () => new Set(profile.unlockedSkillIds),
     [profile.unlockedSkillIds],
@@ -257,6 +258,27 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
     const midX = (graph.bounds.minX + graph.bounds.maxX) * 0.5;
     const midY = (graph.bounds.minY + graph.bounds.maxY) * 0.5;
     focusWorldPoint(midX, midY, Number(fitZ.toFixed(2)));
+  };
+
+  /** v2.1.0：可負擔的前沿節點列表（依費用低至高排序，方便一鍵聚焦） */
+  const affordableFrontier = useMemo(() => {
+    return graph.nodes
+      .filter((n) => {
+        const def = n.node;
+        if (!def || def.costCR === null) return false;
+        if (unlockedSet.has(def.id)) return false;
+        const prereqMet = !def.prereqId || unlockedSet.has(def.prereqId);
+        return prereqMet && profile.credits >= def.costCR;
+      })
+      .sort((a, b) => (a.node?.costCR ?? 0) - (b.node?.costCR ?? 0));
+  }, [graph.nodes, unlockedSet, profile.credits]);
+
+  const handleFocusNextAffordable = () => {
+    if (affordableFrontier.length === 0) return;
+    const curIdx = affordableFrontier.findIndex((n) => n.id === selectedId);
+    const nextNode = affordableFrontier[(curIdx + 1) % affordableFrontier.length];
+    setSelectedId(nextNode.id);
+    focusWorldPoint(nextNode.x, nextNode.y, Math.max(zoom, 0.92));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -386,6 +408,15 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           <span className="font-mono tabular-nums text-xs text-amber-300/90">
             累計投入 {totalInvestedCR.toLocaleString()} CR
           </span>
+          {summaryTags.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowTreeBonus((v) => !v)}
+              className="px-2 py-0.5 text-[10px] bg-[#131d19] hover:bg-[#1a2b23] border border-lime-700/70 text-lime-300 cursor-pointer"
+            >
+              {showTreeBonus ? '收合總加成' : `檢視永久加成 (${summaryTags.length})`}
+            </button>
+          )}
           {summaryTags.length > 0 ? (
             <span className="text-xs font-mono tabular-nums text-lime-300">
               {summaryTags.join(' · ')}
@@ -430,6 +461,16 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
             全樹一覽
           </button>
         </div>
+
+        {showTreeBonus && summaryTags.length > 0 && (
+          <div className="w-full bg-[#090e14] border border-lime-800/50 px-3 py-2 flex flex-wrap gap-1.5 text-[11px] font-mono text-lime-300">
+            {summaryTags.map((tag, i) => (
+              <span key={i} className="px-2 py-0.5 bg-[#101c16] border border-lime-800/70">
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* 節點即時檢索與點擊跳轉列 */}
         <div className="w-full flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
@@ -645,6 +686,9 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                 }
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => handleNodeClick(n)}
+                onDoubleClick={() => {
+                  if (def && canBuy) onUnlockSkill(def.id);
+                }}
                 style={{
                   left: `${n.x}px`,
                   top: `${n.y}px`,
@@ -731,6 +775,16 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
           >
             +
           </button>
+          {affordableFrontier.length > 0 && (
+            <button
+              type="button"
+              data-testid="skill-focus-affordable"
+              onClick={handleFocusNextAffordable}
+              className="px-2.5 h-7 bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/70 text-amber-300 font-semibold text-[11px] font-mono tabular-nums cursor-pointer whitespace-nowrap"
+            >
+              聚焦可買 ({affordableFrontier.length})
+            </button>
+          )}
           <button
             type="button"
             onClick={() => focusWorldPoint(0, 0, 0.76)}
@@ -837,7 +891,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
               selUnlocked
                 ? 'bg-lime-950/80 border border-lime-600/70 text-lime-300 cursor-default'
                 : selCanBuy
-                  ? 'bg-amber-600 hover:bg-amber-500 text-slate-950 cursor-pointer'
+                  ? 'tactical-cut bg-amber-600 hover:bg-amber-500 text-slate-950 cursor-pointer'
                   : 'bg-slate-800 text-slate-500 cursor-not-allowed'
             }`}
           >

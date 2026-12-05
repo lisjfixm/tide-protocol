@@ -10,12 +10,9 @@ import type { EnemyArchetype } from '../game/engine/models';
 import { WEAPON_MAP } from '../game/data/weapons';
 import {
   IconCredit,
-  IconEye,
   IconPause,
   IconRadar,
-  IconRestart,
   IconStats,
-  IconTouch,
   IconVolume,
 } from './Icons';
 import { TacticalRadar } from './TacticalRadar';
@@ -28,6 +25,7 @@ interface CombatHUDProps {
   showTouchControls: boolean;
   showRadar: boolean;
   showDamageNumbers: boolean;
+  colorblindMode?: boolean;
   onToggleMute: () => void;
   onToggleVistaDetail: () => void;
   onToggleTouchControls: () => void;
@@ -39,6 +37,10 @@ interface CombatHUDProps {
   onSandboxClear?: () => void;
   onSandboxSetWave?: (wave: number) => void;
   onSandboxResetCooldowns?: () => void;
+  onSandboxBossRush?: () => void;
+  onCallWaveEarly?: () => void;
+  onFieldTerminalBuy?: (kind: 'heal' | 'reroll' | 'banish' | 'shield') => void;
+  onFieldTerminalClose?: () => void;
 }
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
@@ -47,21 +49,26 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   snapshot,
   activeClassId,
   weaponLevels,
-  highDetailVista,
+  highDetailVista: _highDetailVista,
   showTouchControls,
   showRadar,
   showDamageNumbers,
+  colorblindMode = false,
   onToggleMute,
-  onToggleVistaDetail,
-  onToggleTouchControls,
+  onToggleVistaDetail: _onToggleVistaDetail,
+  onToggleTouchControls: _onToggleTouchControls,
   onToggleRadar,
   onTogglePause,
-  onRestart,
+  onRestart: _onRestart,
   onSandboxSpawn,
   onSandboxGrantModule,
   onSandboxClear,
   onSandboxSetWave,
   onSandboxResetCooldowns,
+  onSandboxBossRush,
+  onCallWaveEarly,
+  onFieldTerminalBuy,
+  onFieldTerminalClose,
 }) => {
   const [ghostHp, setGhostHp] = useState(snapshot.hp);
   const [showStatsDrawer, setShowStatsDrawer] = useState(false);
@@ -166,7 +173,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
       {/* 低結構值周圍紅色警訊暗角 */}
       {lowHp && (
         <div
-          className="fixed inset-0 pointer-events-none"
+          className="animate-low-hp fixed inset-0 pointer-events-none"
           style={{
             boxShadow: 'inset 0 0 95px rgba(220, 38, 38, 0.55)',
           }}
@@ -192,7 +199,13 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               className="absolute inset-y-0 left-0 transition-[width] duration-100"
               style={{
                 width: `${hpPct}%`,
-                backgroundColor: hpPct < 30 ? '#dc2626' : '#84cc16',
+                backgroundColor: colorblindMode
+                  ? hpPct < 30
+                    ? '#f97316'
+                    : '#38bdf8'
+                  : hpPct < 30
+                    ? '#dc2626'
+                    : '#84cc16',
               }}
             />
           </div>
@@ -211,18 +224,40 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           </div>
         </div>
 
-        {/* 職業主動技能（桌機端顯示） */}
-        {!showTouchControls && (
-          <div className="flex items-center justify-between bg-[#0e1217]/85 border border-slate-700/70 px-3 py-1.5 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] px-1.5 py-0.5 bg-slate-800 text-amber-400">SHIFT</span>
-              <span className="text-slate-200 font-medium">{cls.skillName}</span>
+        {/* 職業主動技能（桌機端顯示，附底部 2px 充能進度微條） */}
+        {!showTouchControls && (() => {
+          const skillReady = snapshot.classSkillCooldown <= 0;
+          const skillPct = skillReady
+            ? 100
+            : Math.max(
+                0,
+                Math.min(
+                  100,
+                  (1 - snapshot.classSkillCooldown / Math.max(0.1, snapshot.classSkillMaxCooldown)) * 100,
+                ),
+              );
+          return (
+            <div
+              className={`relative overflow-hidden flex items-center justify-between bg-[#0e1217]/88 border px-3 py-1.5 text-xs transition-colors ${
+                skillReady ? 'border-amber-500/75' : 'border-slate-700/70'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-slate-800 text-amber-400">SHIFT</span>
+                <span className="text-slate-200 font-medium">{cls.skillName}</span>
+              </div>
+              <span className={`font-mono tabular-nums ${skillReady ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
+                {skillReady ? '就緒' : `${snapshot.classSkillCooldown.toFixed(1)}s`}
+              </span>
+              <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900">
+                <div
+                  className="h-full transition-[width] duration-100"
+                  style={{ width: `${skillPct}%`, backgroundColor: skillReady ? '#f59e0b' : '#38bdf8' }}
+                />
+              </div>
             </div>
-            <span className="font-mono tabular-nums text-slate-300">
-              {snapshot.classSkillCooldown > 0 ? `${snapshot.classSkillCooldown.toFixed(1)}s` : '就緒'}
-            </span>
-          </div>
-        )}
+          );
+        })()}
 
         <div className="flex items-center gap-2 sm:gap-3 px-1 text-[11px] sm:text-xs text-slate-200 hud-text-shadow font-mono tabular-nums">
           <span className="flex items-center gap-1 text-amber-300">
@@ -234,9 +269,22 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           <span className="hidden sm:inline">模組 {snapshot.acquiredModules.reduce((s, m) => s + m.count, 0)}</span>
         </div>
 
+        {/* 永續模組「備用核心」待命狀態指示（僅持有時顯示） */}
+        {snapshot.currentStats.hasBackupCore && (
+          <div
+            className={`self-start px-2 py-0.5 text-[10px] font-mono border ${
+              snapshot.backupCoreUsed
+                ? 'bg-[#12161c]/80 border-slate-700 text-slate-500'
+                : 'bg-[#1f190c]/90 border-amber-400/80 text-amber-300 font-bold'
+            }`}
+          >
+            {snapshot.backupCoreUsed ? '備用核心：已觸發' : '備用核心：待命'}
+          </div>
+        )}
+
         {/* 連殺動能微徽章（僅 >= 5 連殺時淡入） */}
         {snapshot.killStreak >= 5 && (
-          <div className="self-start bg-[#1b140c]/90 border border-amber-500/70 px-2.5 py-0.5 text-[11px] font-mono tabular-nums text-amber-300 font-bold">
+          <div className="animate-hud-slide self-start bg-[#1b140c]/92 border border-amber-500/75 px-2.5 py-0.5 text-[11px] font-mono tabular-nums text-amber-300 font-bold">
             {snapshot.killStreak} 連殺動能
           </div>
         )}
@@ -298,9 +346,19 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         )}
 
         {snapshot.waveBanner && !snapshot.hazardWarning && (
-          <div className="bg-[#12171e]/90 border border-amber-500/60 px-3.5 py-1 text-xs font-semibold text-amber-300 tracking-wide">
+          <div className="animate-hud-slide bg-[#12171e]/92 border border-amber-500/65 px-3.5 py-1 text-xs font-semibold text-amber-300 tracking-wide">
             {snapshot.waveBanner}
           </div>
+        )}
+
+        {snapshot.canCallWaveEarly && onCallWaveEarly && (
+          <button
+            type="button"
+            onClick={onCallWaveEarly}
+            className="pointer-events-auto px-3 py-1 bg-[#14202c]/95 hover:bg-[#1c3044] border border-amber-400/80 text-amber-300 text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            [G] 提前召喚第 {snapshot.wave + 1} 尸潮（+{8 + snapshot.wave * 2} CR）
+          </button>
         )}
 
         {snapshot.activeSupplyPod && snapshot.activeSupplyPod.progress > 0 && (
@@ -338,40 +396,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         >
           <IconRadar />
         </button>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={highDetailVista ? '關閉恐怖遠景細節' : '開啟恐怖遠景細節'}
-          title={highDetailVista ? '恐怖遠景細節：開' : '恐怖遠景細節：關'}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onToggleVistaDetail();
-          }}
-          className={`w-8 h-8 sm:w-9 sm:h-9 border flex items-center justify-center cursor-pointer transition-colors ${
-            highDetailVista
-              ? 'bg-[#211518]/92 border-red-600/80 text-red-300 hover:bg-[#2d1a1f]'
-              : 'bg-[#0e1217]/88 border-slate-700/80 text-slate-400 hover:bg-[#1b222c]'
-          }`}
-        >
-          <IconEye active={highDetailVista} />
-        </button>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={showTouchControls ? '隱藏行動端觸控操作' : '顯示行動端觸控操作'}
-          title={showTouchControls ? '觸控搖桿：開' : '觸控搖桿：關'}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onToggleTouchControls();
-          }}
-          className={`w-8 h-8 sm:w-9 sm:h-9 border flex items-center justify-center cursor-pointer transition-colors ${
-            showTouchControls
-              ? 'bg-sky-600/90 border-sky-400 text-slate-950'
-              : 'bg-[#0e1217]/88 hover:bg-[#1b222c] border-slate-700/80 text-slate-200'
-          }`}
-        >
-          <IconTouch />
-        </button>
+
         <button
           type="button"
           tabIndex={-1}
@@ -402,19 +427,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         >
           <IconStats />
         </button>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="重新部署"
-          title="重新部署 [R]"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onRestart();
-          }}
-          className="hidden sm:flex w-9 h-9 bg-[#0e1217]/88 hover:bg-[#1b222c] border border-slate-700/80 text-slate-200 items-center justify-center cursor-pointer transition-colors"
-        >
-          <IconRestart />
-        </button>
+
         <button
           type="button"
           tabIndex={-1}
@@ -521,9 +534,16 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
             <button
               type="button"
               onClick={() => onSandboxSpawn?.('boss', false)}
-              className="col-span-2 px-2 py-1 bg-[#261215] hover:bg-[#36181c] border border-red-600/70 text-red-300 font-semibold cursor-pointer"
+              className="px-2 py-1 bg-[#261215] hover:bg-[#36181c] border border-red-600/70 text-red-300 font-semibold cursor-pointer"
             >
-              + 生成當前戰區首領
+              + 戰區首領
+            </button>
+            <button
+              type="button"
+              onClick={() => onSandboxBossRush?.()}
+              className="px-2 py-1 bg-[#2d121a] hover:bg-[#401824] border border-rose-500/80 text-rose-200 font-semibold cursor-pointer"
+            >
+              三首領連戰
             </button>
             <button
               type="button"
@@ -569,9 +589,86 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         </div>
       )}
 
+      {/* 開發者效能遙測微條（預設關閉，按 F3 切換） */}
+      {snapshot.perf && (
+        <div className="fixed bottom-16 left-4 bg-[#090d12]/90 border border-slate-700/80 px-2.5 py-1 text-[10px] font-mono tabular-nums text-sky-300 flex items-center gap-2.5">
+          <span>{snapshot.perf.fps} FPS ({snapshot.perf.frameMs}ms)</span>
+          <span>DC:{snapshot.perf.drawCalls}</span>
+          <span>敵:{snapshot.perf.enemies}</span>
+          <span>彈:{snapshot.perf.projectiles}</span>
+          <span>落:{snapshot.perf.pickups}</span>
+        </div>
+      )}
+
+      {/* 戰地終端現場補給彈窗（Section 29） */}
+      {snapshot.fieldTerminal && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/82 p-4 pointer-events-auto">
+          <div className="w-full max-w-[420px] bg-[#0f151e] border border-cyan-500/80 p-5 shadow-2xl flex flex-col gap-3.5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div>
+                <div className="font-mono text-[10px] text-cyan-400 tracking-widest">FIELD TERMINAL</div>
+                <h3 className="text-lg font-black text-slate-100">戰地終端現場補給</h3>
+              </div>
+              <span className="font-mono tabular-nums text-sm font-bold text-amber-300">
+                本局 {snapshot.fieldTerminal.runCredits} CR
+              </span>
+            </div>
+            <div className="flex flex-col gap-2 text-xs">
+              <button
+                type="button"
+                disabled={snapshot.fieldTerminal.runCredits < snapshot.fieldTerminal.healCost}
+                onClick={() => onFieldTerminalBuy?.('heal')}
+                className="w-full px-3.5 py-2.5 bg-[#122119] hover:bg-[#193023] disabled:bg-slate-900 disabled:text-slate-600 border border-lime-600/70 text-lime-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span className="font-semibold">緊急奈米修復（回復 50% 結構值）</span>
+                <span className="font-mono font-bold">{snapshot.fieldTerminal.healCost} CR</span>
+              </button>
+              <button
+                type="button"
+                disabled={snapshot.fieldTerminal.runCredits < snapshot.fieldTerminal.rerollCost}
+                onClick={() => onFieldTerminalBuy?.('reroll')}
+                className="w-full px-3.5 py-2.5 bg-[#141e2b] hover:bg-[#1c2b3d] disabled:bg-slate-900 disabled:text-slate-600 border border-sky-600/70 text-sky-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span className="font-semibold">升級模組重骰次數 +1</span>
+                <span className="font-mono font-bold">{snapshot.fieldTerminal.rerollCost} CR</span>
+              </button>
+              <button
+                type="button"
+                disabled={snapshot.fieldTerminal.runCredits < snapshot.fieldTerminal.banishCost}
+                onClick={() => onFieldTerminalBuy?.('banish')}
+                className="w-full px-3.5 py-2.5 bg-[#241418] hover:bg-[#331b21] disabled:bg-slate-900 disabled:text-slate-600 border border-red-600/70 text-red-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span className="font-semibold">升級模組放逐次數 +1</span>
+                <span className="font-mono font-bold">{snapshot.fieldTerminal.banishCost} CR</span>
+              </button>
+              <button
+                type="button"
+                disabled={snapshot.fieldTerminal.runCredits < snapshot.fieldTerminal.shieldCost}
+                onClick={() => onFieldTerminalBuy?.('shield')}
+                className="w-full px-3.5 py-2.5 bg-[#221c0f] hover:bg-[#332914] disabled:bg-slate-900 disabled:text-slate-600 border border-amber-500/70 text-amber-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span className="font-semibold">緊急能量護盾（5 秒無敵超載）</span>
+                <span className="font-mono font-bold">{snapshot.fieldTerminal.shieldCost} CR</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onFieldTerminalClose}
+              className="w-full py-2.5 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer"
+            >
+              結束補給並繼續作戰
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 右下角：純向量 SVG 戰術雷達 */}
       {showRadar && snapshot.phase === 'playing' && snapshot.radar && (
-        <TacticalRadar radar={snapshot.radar} showTouchControls={showTouchControls} />
+        <TacticalRadar
+          radar={snapshot.radar}
+          showTouchControls={showTouchControls}
+          colorblindMode={colorblindMode}
+        />
       )}
 
       {/* 已裝備自動武器列（附底部 2px 冷卻進度微條） */}

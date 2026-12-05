@@ -9,20 +9,25 @@ import {
   applyLoadoutPreset,
   autoEquipBestLoadout,
   claimAllMilestones,
+  claimDailyContract,
   claimMilestone,
   createInitialProfile,
   exportProfileJson,
   importProfileJson,
   openSupplyChest,
   openSupplyChestsBatch,
+  recordRunMasteryAndContracts,
   saveLoadoutPreset,
   toggleEquipWeapon,
   unlockSkillNode,
   upgradeAccessoryLevel,
+  upgradeAllAffordableGear,
   upgradeArmorLevel,
 } from './metaStore';
 import { evaluateMilestones, MILESTONES } from '../data/milestones';
 import { evaluateLoadout } from './loadoutAdvisor';
+import { SpatialHashGrid } from './spatialGrid';
+import { generateDailyContracts } from '../data/dailyContracts';
 import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
@@ -497,4 +502,72 @@ test('Banished module cards are permanently excluded from Appendix A module roll
       assert.equal(banished.has(c.id), false);
     }
   }
+});
+
+test('SpatialHashGrid returns all entities within radius accurately across cell boundaries', () => {
+  const grid = new SpatialHashGrid<{ id: number; x: number; z: number; radius: number }>(4.0);
+  const pts = [
+    { id: 1, x: 0.2, z: 0.3, radius: 0.7 },
+    { id: 2, x: 3.9, z: 0.1, radius: 0.7 },
+    { id: 3, x: 4.1, z: 0.2, radius: 0.7 },
+    { id: 4, x: 18.0, z: -15.0, radius: 1.0 },
+  ];
+  for (const p of pts) grid.insert(p);
+  const out: typeof pts = [];
+  grid.queryRadius(2.0, 0.2, 2.5, out);
+  const ids = new Set(out.map((p) => p.id));
+  assert.equal(ids.has(1), true);
+  assert.equal(ids.has(2), true);
+  assert.equal(ids.has(3), true);
+  assert.equal(ids.has(4), false);
+});
+
+test('Daily contracts generate deterministically and recordRunMasteryAndContracts updates mastery + claims cleanly', () => {
+  const day = '2026-12-05';
+  const cA = generateDailyContracts(day);
+  const cB = generateDailyContracts(day);
+  assert.equal(cA.length, 3);
+  assert.deepEqual(cA.map((c) => c.id), cB.map((c) => c.id));
+  assert.equal(new Set(cA.map((c) => c.id)).size, 3);
+
+  const p0 = createInitialProfile();
+  const updated = recordRunMasteryAndContracts(
+    p0,
+    {
+      kills: 400,
+      elitesKilled: 10,
+      bossesKilled: 2,
+      maxKillStreak: 35,
+      damageDealt: 50000,
+      victory: true,
+      weaponTelemetry: [{ weaponId: 'standard_blade', damage: 30000, kills: 250 }],
+    },
+    day,
+  );
+  assert.equal(updated.weaponMastery.standard_blade.totalDamage, 30000);
+  assert.equal(updated.weaponMastery.standard_blade.totalKills, 250);
+
+  const firstId = cA[0].id;
+  const claimed = claimDailyContract(updated, firstId, day);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.profile.credits, updated.credits + cA[0].rewardCR);
+  // Prevent double claim
+  assert.equal(claimDailyContract(claimed.profile, firstId, day).ok, false);
+});
+
+test('upgradeAllAffordableGear upgrades all eligible armors and accessories within CR and copies', () => {
+  const p0 = createInitialProfile();
+  const ready = {
+    ...p0,
+    credits: 100,
+    ownedArmors: { rusted_chest: { level: 1, copies: 6 } }, // Lv1->2 (0 CR, 2 copies), Lv2->3 (10 CR, 4 copies)
+    ownedAccessories: { rusted_amulet: { level: 1, copies: 2 } }, // Lv1->2 (10 CR, 2 copies)
+  };
+  const res = upgradeAllAffordableGear(ready);
+  assert.equal(res.ok, true);
+  assert.equal(res.upgradedCount, 3);
+  assert.equal(res.totalSpentCR, 20);
+  assert.equal(res.profile.ownedArmors.rusted_chest.level, 3);
+  assert.equal(res.profile.ownedAccessories.rusted_amulet.level, 2);
+  assert.equal(res.profile.credits, 80);
 });

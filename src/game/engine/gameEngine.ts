@@ -3,21 +3,24 @@
  * 整合渲染底座、場景建構、統一輸入、自動攻擊武器、四類感染者＋首領 AI、粒子池、音效與附錄 A 升級流程
  */
 import * as THREE from 'three';
-import { CLASS_MAP } from '../data/equipment';
+import { ARMOR_MAP, CLASS_MAP } from '../data/equipment';
 import { MODULE_MAP } from '../data/modules';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
-import type {
-  CombatPopupItem,
-  DifficultyId,
-  GamePhase,
-  ModuleCardDef,
-  PlayerStats,
-  RadarEntityDot,
-  RadarSnapshot,
-  RegionDef,
-  RunStatsSnapshot,
-  WeaponTelemetryItem,
+import {
+  ELITE_AFFIX_LABEL,
+  type CombatPopupItem,
+  type DifficultyId,
+  type EliteAffix,
+  type GamePhase,
+  type ModuleCardDef,
+  type PlayerStats,
+  type RadarEntityDot,
+  type RadarSnapshot,
+  type RegionDef,
+  type RunStatsSnapshot,
+  type WeaponTelemetryItem,
 } from '../data/types';
+import { SpatialHashGrid } from '../logic/spatialGrid';
 import { getWeaponLevelStats, WEAPON_MAP } from '../data/weapons';
 import { computeRunRewards } from '../logic/chestLoot';
 import { profileToLoadout, type MetaProfile } from '../logic/metaStore';
@@ -33,8 +36,8 @@ import { computeHitDamage, computeIncomingDamage, computePlayerStats } from '../
 import { SoundSynth } from './audio';
 import { InputHub } from './input';
 import {
-  createEnemyRig,
   createSurvivorRig,
+  EnemyRigPool,
   type EnemyArchetype,
   type EnemyRig,
   type SurvivorRig,
@@ -49,6 +52,7 @@ interface EnemyEntity {
   bossId?: string;
   bossName?: string;
   isElite?: boolean;
+  eliteAffix?: EliteAffix;
   enraged?: boolean;
   splitDepth: number;
   rig: EnemyRig;
@@ -65,6 +69,7 @@ interface EnemyEntity {
   xpValue: number;
   crValue: number;
   hitFlashTimer: number;
+  hitSquashTimer?: number;
   burnTimer: number;
   burnDps: number;
   freezeTimer: number;
@@ -180,6 +185,11 @@ const _camDesired = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _projGeo = new THREE.SphereGeometry(0.24, 8, 8);
 const _boltGeo = new THREE.BoxGeometry(0.16, 0.16, 0.85);
+const _iceConeGeo = new THREE.ConeGeometry(0.22, 0.78, 6);
+_iceConeGeo.rotateX(Math.PI / 2);
+const _discGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 10);
+const _missileGeo = new THREE.CylinderGeometry(0.12, 0.18, 0.72, 6);
+_missileGeo.rotateX(Math.PI / 2);
 const _pickupXpGeo = new THREE.OctahedronGeometry(0.28, 0);
 const _pickupCrGeo = new THREE.BoxGeometry(0.32, 0.22, 0.32);
 const _pickupHeartGeo = new THREE.OctahedronGeometry(0.34, 0);
@@ -193,6 +203,7 @@ export class TideGameEngine {
   private readonly input = new InputHub();
   public readonly sound = new SoundSynth();
   private readonly particles: ParticlePool;
+  private readonly rigPool = new EnemyRigPool();
 
   private regionScene: BuiltRegionScene | null = null;
   private currentRegion: RegionDef;
@@ -212,6 +223,7 @@ export class TideGameEngine {
     regionId: string;
     difficulty: DifficultyId;
     isEndless?: boolean;
+    weaponTelemetry: WeaponTelemetryItem[];
   }) => void;
 
   private survivor: SurvivorRig | null = null;
@@ -306,6 +318,16 @@ export class TideGameEngine {
   private envEventCooldown = 28;
   private isSandbox = false;
   private isEndless = false;
+  private introCamTimer = 0;
+  private statusAuraMesh: THREE.Mesh | null = null;
+  private sanctuaryTimer = 0;
+  private fieldTerminalOpen = false;
+  private showPerfTelemetry = false;
+  private smoothFrameMs = 16.6;
+  private lastSynergyPopupSec = -10;
+  private waveVacuumActive = false;
+  private readonly enemyGrid = new SpatialHashGrid<EnemyEntity>(5.0);
+  private readonly gridQueryScratch: EnemyEntity[] = [];
   private recentDmgEvents: { t: number; dmg: number }[] = [];
   private nextEnemyId = 1;
 
@@ -416,6 +438,23 @@ export class TideGameEngine {
       this.bundle.renderer.compile(this.bundle.scene, this.bundle.camera);
     }
 
+    if (initialProfile.mutedPref) {
+      this.sound.setMuted(true);
+    }
+    this.statusAuraMesh = new THREE.Mesh(
+      _ringGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    this.statusAuraMesh.position.y = 0.09;
+    this.statusAuraMesh.visible = false;
+    this.combatGroup.add(this.statusAuraMesh);
+
     this.lastTickTime = performance.now();
     this.emitSnapshot();
     this.bundle.scheduleNext(this.loop);
@@ -479,14 +518,41 @@ export class TideGameEngine {
 
   public updateProfile(nextProfile: MetaProfile) {
     const regionChanged = nextProfile.selectedRegionId !== this.profile.selectedRegionId;
+    const lookChanged =
+      nextProfile.activeClassId !== this.profile.activeClassId ||
+      nextProfile.equippedArmor.chest !== this.profile.equippedArmor.chest ||
+      nextProfile.equippedWeaponIds[0] !== this.profile.equippedWeaponIds[0];
     this.profile = nextProfile;
     if (this.phase === 'title' && regionChanged) {
       this.loadRegion(nextProfile.selectedRegionId);
     } else {
       this.regionScene?.vista.setDetailEnabled(nextProfile.highDetailVista);
+      if (this.phase === 'title' && lookChanged && this.regionScene) {
+        this.rebuildSurvivorVisual();
+      }
     }
     this.recomputeStats(false);
     this.emitSnapshot();
+  }
+
+  private rebuildSurvivorVisual() {
+    if (!this.regionScene) return;
+    if (this.survivor) {
+      this.combatGroup.remove(this.survivor.root);
+      this.survivor = null;
+    }
+    const chestId = this.profile.equippedArmor.chest;
+    const chestRarity = chestId ? ARMOR_MAP[chestId]?.rarity : undefined;
+    const leadWeaponId = this.profile.equippedWeaponIds[0];
+    const primaryEl = leadWeaponId ? WEAPON_MAP[leadWeaponId]?.element : undefined;
+    this.survivor = createSurvivorRig(
+      this.regionScene.textures.contactShadowMap,
+      this.profile.activeClassId,
+      chestRarity,
+      primaryEl,
+    );
+    this.survivor.root.position.set(this.px, 0, this.pz);
+    this.combatGroup.add(this.survivor.root);
   }
 
   private loadRegion(regionId: string) {
@@ -510,9 +576,7 @@ export class TideGameEngine {
       this.profile.highDetailVista,
     );
 
-    this.survivor = createSurvivorRig(this.regionScene.textures.contactShadowMap);
-    this.survivor.root.position.set(0, 0, 0);
-    this.combatGroup.add(this.survivor.root);
+    this.rebuildSurvivorVisual();
   }
 
   private getProjMaterial(colorHex: number): THREE.MeshBasicMaterial {
@@ -770,6 +834,7 @@ export class TideGameEngine {
   private clearCombatEntities() {
     for (const e of this.enemies) {
       this.combatGroup.remove(e.rig.root);
+      this.rigPool.release(e.rig);
       this.disposeTelegraphRing(e.telegraphRing);
       e.telegraphRing = null;
     }
@@ -853,6 +918,22 @@ export class TideGameEngine {
     this.emitSnapshot();
   }
 
+  public sandboxSpawnBossRush() {
+    if (!this.isSandbox || this.phase !== 'playing') return;
+    const rushList: { id: string; name: string }[] = [
+      { id: 'husk_alpha', name: '異變巨骸' },
+      { id: 'frost_warlord', name: '霜王' },
+      { id: 'magma_overlord', name: '熔王' },
+    ];
+    for (const b of rushList) {
+      this.spawnBoss(b.id, b.name);
+    }
+    this.sound.playBossHorn();
+    this.waveBanner = '模擬場首領連戰啟動 · 三首領同時進場！';
+    this.waveBannerTimer = 2.6;
+    this.emitSnapshot();
+  }
+
   public sandboxResetCooldowns() {
     if (!this.isSandbox) return;
     this.classSkillCooldown = 0;
@@ -866,6 +947,7 @@ export class TideGameEngine {
     if (!this.isSandbox) return;
     for (const e of this.enemies) {
       this.combatGroup.remove(e.rig.root);
+      this.rigPool.release(e.rig);
       this.disposeTelegraphRing(e.telegraphRing);
     }
     this.enemies = [];
@@ -891,6 +973,11 @@ export class TideGameEngine {
     this.isSandbox = sandbox;
     this.isEndless = false;
     this.envEventCooldown = 26;
+    this.introCamTimer = 0.8;
+    this.sanctuaryTimer = 0;
+    this.fieldTerminalOpen = false;
+    this.lastSynergyPopupSec = -10;
+    this.waveVacuumActive = false;
     this.input.clearAll();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -900,6 +987,7 @@ export class TideGameEngine {
       this.loadRegion(this.profile.selectedRegionId);
     }
     this.clearCombatEntities();
+    this.rigPool.disposeAll();
 
     this.acquiredModules = {};
     this.pendingChoices = null;
@@ -1006,6 +1094,60 @@ export class TideGameEngine {
     this.emitSnapshot();
   }
 
+  /** Section 28：波次間歇提前召潮，依剩餘準備時間給予額外信用點獎勵 */
+  public callNextWaveEarly() {
+    if (this.phase !== 'playing' || this.isSandbox) return;
+    if (this.waveSpawnRemaining > 0 || this.enemies.some((e) => !e.dying)) return;
+    if (this.waveRestTimer <= 0 || (!this.isEndless && this.wave >= this.currentRegion.targetWaves)) return;
+    const bonusCr = 8 + this.wave * 2;
+    this.runCredits += bonusCr;
+    this.spawnCombatPopup(this.px, 2.2, this.pz, `提前召潮 +${bonusCr} CR`, 'elite');
+    this.sound.playPickup();
+    this.beginWave(this.wave + 1);
+    this.emitSnapshot();
+  }
+
+  /** Section 29：戰地終端購買現場支援（消耗本局 runCredits） */
+  public purchaseFieldTerminal(kind: 'heal' | 'reroll' | 'banish' | 'shield') {
+    if (!this.fieldTerminalOpen) return;
+    const costs = { heal: 18, reroll: 22, banish: 20, shield: 16 };
+    const cost = costs[kind];
+    if (this.runCredits < cost) return;
+    this.runCredits -= cost;
+    if (kind === 'heal') {
+      const amt = Math.round(this.maxHp * 0.5);
+      this.hp = Math.min(this.maxHp, this.hp + amt);
+      this.spawnCombatPopup(this.px, 2.2, this.pz, `終端修復 +${amt}`, 'heal');
+    } else if (kind === 'reroll') {
+      this.rerollsLeft += 1;
+      this.spawnCombatPopup(this.px, 2.2, this.pz, '重骰 +1', 'revive');
+    } else if (kind === 'banish') {
+      this.banishesLeft += 1;
+      this.spawnCombatPopup(this.px, 2.2, this.pz, '放逐 +1', 'revive');
+    } else {
+      this.invulnTimer = Math.max(this.invulnTimer, 5.0);
+      this.spawnShockwave(this.px, this.pz, 0.5, 4.5, 0xfbbf24, 0.35);
+      this.spawnCombatPopup(this.px, 2.2, this.pz, '能量護盾 5s', 'revive');
+    }
+    this.sound.playPickup();
+    this.emitSnapshot();
+  }
+
+  public closeFieldTerminal() {
+    if (!this.fieldTerminalOpen) return;
+    this.fieldTerminalOpen = false;
+    if (this.phase === 'paused') {
+      this.phase = 'playing';
+      this.syncBodyState();
+    }
+    this.emitSnapshot();
+  }
+
+  public togglePerfTelemetry() {
+    this.showPerfTelemetry = !this.showPerfTelemetry;
+    this.emitSnapshot();
+  }
+
   public togglePause() {
     if (this.phase === 'playing') {
       this.phase = 'paused';
@@ -1040,6 +1182,24 @@ export class TideGameEngine {
       this.triggerLevelUp();
       return;
     }
+    // v2.2.0：升級恢復戰鬥時釋放金色脈衝波、安全擊退貼臉非首領敵人並給予 0.65s 緩衝無敵
+    this.invulnTimer = Math.max(this.invulnTimer, 0.65);
+    this.spawnShockwave(this.px, this.pz, 0.5, 5.2, 0xfbbf24, 0.34);
+    this.particles.burst(this.px, 1.0, this.pz, 14, 0xfbbf24, 5.2, 0.2, 0.36, 6);
+    const hwBound = (this.regionScene?.halfWidth ?? 20) - 0.8;
+    const hdBound = (this.regionScene?.halfDepth ?? 20) - 0.8;
+    for (const enemy of this.enemies) {
+      if (enemy.dying || enemy.archetype === 'boss') continue;
+      const dx = enemy.x - this.px;
+      const dz = enemy.z - this.pz;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.001 && dist < 4.8) {
+        const push = (1 - dist / 4.8) * 2.4 + 0.6;
+        enemy.x = Math.max(-hwBound, Math.min(hwBound, enemy.x + (dx / dist) * push));
+        enemy.z = Math.max(-hdBound, Math.min(hdBound, enemy.z + (dz / dist) * push));
+      }
+    }
+
     this.phase = 'playing';
     this.syncBodyState();
     this.emitSnapshot();
@@ -1173,6 +1333,7 @@ export class TideGameEngine {
     }
     this.waveBannerTimer = 2.6;
 
+    this.waveVacuumActive = false;
     if (waveNum >= 3 && waveNum % 3 === 0) {
       this.spawnTacticalSupplyPod();
     }
@@ -1183,6 +1344,7 @@ export class TideGameEngine {
     const now = performance.now();
     const rawDt = (now - this.lastTickTime) / 1000;
     this.lastTickTime = now;
+    this.smoothFrameMs = this.smoothFrameMs * 0.9 + Math.min(100, rawDt * 1000) * 0.1;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
     this.handleGlobalShortcuts();
@@ -1258,7 +1420,20 @@ export class TideGameEngine {
       } else if (this.phase === 'playing' && this.input.consumeJustPressed('KeyC')) {
         this.cameraYaw = 0;
         this.cameraPitch = 0.72;
+      } else if (this.phase === 'playing' && this.input.consumeJustPressed('KeyG')) {
+        this.callNextWaveEarly();
+      } else if (this.phase === 'playing' && this.input.consumeJustPressed('KeyV')) {
+        const presets = [15.5, 21.5, 27.5];
+        const nextDist = presets.find((d) => d > this.cameraDistance + 1.0) ?? presets[0];
+        this.cameraDistance = nextDist;
+        const label = nextDist < 18 ? '近距特寫' : nextDist < 24 ? '標準戰術' : '廣域俯瞰';
+        this.waveBanner = `鏡頭距離切換：${label} (${nextDist}m)`;
+        this.waveBannerTimer = 1.6;
+        this.emitSnapshot();
       }
+    }
+    if (this.input.consumeJustPressed('F3')) {
+      this.togglePerfTelemetry();
     }
   }
 
@@ -1298,9 +1473,20 @@ export class TideGameEngine {
   }
 
   private updateGameplayCamera(dt: number) {
+    if (this.introCamTimer > 0) {
+      this.introCamTimer = Math.max(0, this.introCamTimer - dt);
+    }
+    const introOffset = this.introCamTimer > 0 ? Math.pow(this.introCamTimer / 0.8, 2) * 7.5 : 0;
+    const effDist = this.cameraDistance + introOffset;
+    const targetFov = this.dashTimer > 0 ? 57 : 52;
+    if (Math.abs(this.bundle.camera.fov - targetFov) > 0.05) {
+      this.bundle.camera.fov = THREE.MathUtils.lerp(this.bundle.camera.fov, targetFov, 1 - Math.exp(-12 * dt));
+      this.bundle.camera.updateProjectionMatrix();
+    }
+
     const damp = 1 - Math.exp(-11.5 * dt);
-    const horiz = Math.cos(this.cameraPitch) * this.cameraDistance;
-    const camY = Math.sin(this.cameraPitch) * this.cameraDistance;
+    const horiz = Math.cos(this.cameraPitch) * effDist;
+    const camY = Math.sin(this.cameraPitch) * effDist;
     _camTarget.set(this.px, 1.3 + this.py * 0.25, this.pz);
     _camDesired.set(
       this.px + Math.sin(this.cameraYaw) * horiz,
@@ -1310,8 +1496,9 @@ export class TideGameEngine {
     this.bundle.camera.position.lerp(_camDesired, damp);
 
     // 創傷平方衰減鏡頭震動
-    if (this.trauma > 0.005) {
-      const shake = this.trauma * this.trauma * 0.65;
+    const shakeScale = this.profile.screenShakeScale ?? 1;
+    if (this.trauma > 0.005 && shakeScale > 0) {
+      const shake = this.trauma * this.trauma * 0.65 * shakeScale;
       this.bundle.camera.position.x += (Math.random() * 2 - 1) * shake;
       this.bundle.camera.position.y += (Math.random() * 2 - 1) * shake * 0.6;
     }
@@ -1348,6 +1535,9 @@ export class TideGameEngine {
     }
 
     // 自癒速率回復（GDD 2.1.1.1 & 3.4.5）
+    if (this.hp > 0 && this.hp / Math.max(1, this.maxHp) < 0.25) {
+      this.sound.playLowHpWarn();
+    }
     if (this.hp > 0 && this.hp < this.maxHp) {
       const regenAmt = (this.stats.healthRegen * 0.25 + (this.maxHp * this.stats.healthRegenPct) / 100) * dt;
       this.hp = Math.min(this.maxHp, this.hp + regenAmt);
@@ -1362,8 +1552,65 @@ export class TideGameEngine {
     this.updatePickups(dt);
     this.updateSupplyPod(dt);
     this.updateEnvEvents(dt);
+    this.updateStatusAura(dt);
+    this.updateAmbientWeather(dt);
     this.updateBeams(dt);
     this.updateShockwaves(dt);
+  }
+
+  private updateStatusAura(dt: number) {
+    if (this.sanctuaryTimer > 0) this.sanctuaryTimer = Math.max(0, this.sanctuaryTimer - dt);
+    if (!this.statusAuraMesh) return;
+    const mat = this.statusAuraMesh.material as THREE.MeshBasicMaterial;
+    if (this.timeWarpTimer > 0) {
+      this.statusAuraMesh.visible = true;
+      this.statusAuraMesh.position.set(this.px, 0.09, this.pz);
+      this.statusAuraMesh.scale.setScalar(3.4 + Math.sin(this.elapsedSec * 7) * 0.2);
+      mat.color.setHex(0xc084fc);
+      mat.opacity = 0.55;
+    } else if (this.sanctuaryTimer > 0) {
+      this.statusAuraMesh.visible = true;
+      this.statusAuraMesh.position.set(this.px, 0.09, this.pz);
+      this.statusAuraMesh.scale.setScalar(2.6 + Math.sin(this.elapsedSec * 6) * 0.15);
+      mat.color.setHex(0x84cc16);
+      mat.opacity = 0.52;
+    } else if (this.invulnTimer > 0.6) {
+      this.statusAuraMesh.visible = true;
+      this.statusAuraMesh.position.set(this.px, 0.09, this.pz);
+      this.statusAuraMesh.scale.setScalar(1.65);
+      mat.color.setHex(0xfbbf24);
+      mat.opacity = 0.6;
+    } else {
+      this.statusAuraMesh.visible = false;
+    }
+  }
+
+  private updateAmbientWeather(dt: number) {
+    if (!this.profile.highDetailVista) return;
+    if (Math.random() > dt * 5.2) return;
+    const hz = this.currentRegion.hazardType;
+    const color =
+      hz === 'lava_crack'
+        ? 0xf97316
+        : hz === 'toxin_fog'
+          ? 0x84cc16
+          : hz === 'water'
+            ? 0x38bdf8
+            : hz === 'abyss'
+              ? 0xc084fc
+              : 0x94a3b8;
+    const grav = hz === 'lava_crack' || hz === 'abyss' ? -1.4 : 0.45;
+    this.particles.burst(
+      this.px + (Math.random() - 0.5) * 26,
+      hz === 'lava_crack' ? 0.35 : 3.5 + Math.random() * 2.5,
+      this.pz + (Math.random() - 0.5) * 26,
+      1,
+      color,
+      0.8,
+      0.1,
+      1.7,
+      grav,
+    );
   }
 
   private updatePlayer(dt: number) {
@@ -1386,6 +1633,9 @@ export class TideGameEngine {
       this.dashTimer -= dt;
       this.pvx = this.dashVx;
       this.pvz = this.dashVz;
+      if (Math.random() < dt * 32) {
+        this.particles.burst(this.px, 0.9, this.pz, 2, 0x38bdf8, 1.8, 0.14, 0.24, 1);
+      }
     } else {
       const accel = 1 - Math.exp(-16 * dt);
       this.pvx = THREE.MathUtils.lerp(this.pvx, axis.x * baseMoveSpeed, accel);
@@ -1535,8 +1785,11 @@ export class TideGameEngine {
       this.particles.burst(this.px, 1.0, this.pz, 22, 0xc084fc, 8, 0.2, 0.55, 1);
     } else if (cls.id === 'frame_operator') {
       this.spawnGroundZone(this.px, this.pz, 5.5, 14 * this.stats.damageMult, 6.0, 1.0, false, 'standard_blade', 0xf59e0b);
+      this.spawnShockwave(this.px, this.pz, 0.5, 5.5, 0xf59e0b, 0.35);
     } else if (cls.id === 'arbiter_support') {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.28);
+      this.sanctuaryTimer = 4.5;
+      this.spawnShockwave(this.px, this.pz, 0.5, 4.2, 0x84cc16, 0.35);
       this.particles.burst(this.px, 1.0, this.pz, 22, 0x84cc16, 6, 0.2, 0.5, 2);
     }
   }
@@ -1700,6 +1953,9 @@ export class TideGameEngine {
         if (this.survivor) {
           this.survivor.bladeRing.scale.setScalar(worldRadius / 2.2);
         }
+        if (hitAny) {
+          this.spawnShockwave(this.px, this.pz, worldRadius * 0.45, worldRadius, 0xe2e8f0, 0.18);
+        }
         this.sound.playAttack(false);
       }
       return;
@@ -1789,10 +2045,17 @@ export class TideGameEngine {
     for (let i = 0; i < projCount; i++) {
       const frac = projCount === 1 ? 0 : i / (projCount - 1) - 0.5;
       const angle = baseAngle + frac * spread;
-      const mesh = new THREE.Mesh(
-        def.archetype === 'pierce_projectile' ? _boltGeo : _projGeo,
-        this.getProjMaterial(color),
-      );
+      const projGeo =
+        def.archetype === 'pierce_projectile'
+          ? _boltGeo
+          : def.archetype === 'boomerang' || def.archetype === 'ricochet'
+            ? _discGeo
+            : def.archetype === 'homing_missile'
+              ? _missileGeo
+              : def.element === 'cryo'
+                ? _iceConeGeo
+                : _projGeo;
+      const mesh = new THREE.Mesh(projGeo, this.getProjMaterial(color));
       mesh.position.set(this.px, 1.1, this.pz);
       mesh.rotation.y = -angle + Math.PI / 2;
       mesh.scale.setScalar(0.85 * Math.min(1.9, sizeScale));
@@ -1927,6 +2190,12 @@ export class TideGameEngine {
         this.finalizeRun(true);
         return;
       }
+      if (!this.waveVacuumActive) {
+        this.waveVacuumActive = true;
+        if (this.pickups.length > 0) {
+          this.spawnShockwave(this.px, this.pz, 0.6, 12, 0x38bdf8, 0.36);
+        }
+      }
       this.waveRestTimer += dt;
       if (this.waveRestTimer >= 1.6) {
         this.beginWave(this.wave + 1);
@@ -1969,12 +2238,23 @@ export class TideGameEngine {
       ? Math.min(0.22, 0.12 + (this.wave - 4) * 0.015)
       : 0;
     const isElite = eliteChance > 0 && Math.random() < eliteChance;
+    const affixes: EliteAffix[] = ['swift', 'armored', 'twin', 'pulse'];
+    const eliteAffix: EliteAffix | undefined =
+      isElite && this.wave >= 6 ? affixes[Math.floor(Math.random() * affixes.length)] : undefined;
     const pos = customPos ?? this.pickSpawnPosition(isElite ? 1.0 : 0.85);
-    const rig = createEnemyRig(archetype, this.regionScene.textures.contactShadowMap, isElite ? 1.22 : 1);
+    const rig = this.rigPool.acquire(archetype, this.regionScene.textures.contactShadowMap, isElite ? 1.22 : 1);
     if (isElite) {
+      const affixHex =
+        eliteAffix === 'swift'
+          ? 0x38bdf8
+          : eliteAffix === 'armored'
+            ? 0x94a3b8
+            : eliteAffix === 'twin'
+              ? 0xa855f7
+              : 0xd97706;
       for (const m of rig.hitFlashMats) {
-        m.emissive.setHex(0xd97706);
-        m.emissiveIntensity = 0.28;
+        m.emissive.setHex(affixHex);
+        m.emissiveIntensity = 0.3;
       }
     }
     rig.root.position.set(pos.x, 0, pos.z);
@@ -1985,7 +2265,7 @@ export class TideGameEngine {
     const hp = Math.round(baseHp * regionScale * waveScale * diff.enemyHpMult * (isElite ? 2.2 : 1));
     const speed =
       (archetype === 'charger' ? 5.6 : archetype === 'brute' ? 3.2 : archetype === 'spitter' ? 3.8 : 4.4) *
-      (isElite ? 1.08 : 1);
+      (isElite ? (eliteAffix === 'swift' ? 1.32 : 1.08) : 1);
     const dmg = Math.round(
       (archetype === 'brute' ? 11 : archetype === 'charger' ? 8 : 6) *
         diff.enemyDmgMult *
@@ -1997,6 +2277,7 @@ export class TideGameEngine {
       id: this.nextEnemyId++,
       archetype,
       isElite,
+      eliteAffix,
       splitDepth: 0,
       rig,
       x: pos.x,
@@ -2038,7 +2319,7 @@ export class TideGameEngine {
     const regionScale = 1 + (this.currentRegion.index - 1) * 0.75;
     const scale = splitDepth > 0 ? Math.max(0.45, 1 - splitDepth * 0.22) : 1.0;
     const pos = customPos ?? this.pickSpawnPosition();
-    const rig = createEnemyRig('boss', this.regionScene.textures.contactShadowMap, scale);
+    const rig = this.rigPool.acquire('boss', this.regionScene.textures.contactShadowMap, scale, bossId);
     rig.root.position.set(pos.x, 0, pos.z);
     this.combatGroup.add(rig.root);
 
@@ -2125,6 +2406,7 @@ export class TideGameEngine {
         e.rig.bodyPivot.scale.setScalar(Math.max(0.01, 1 - progress * 0.7));
         if (e.deathTimer <= 0) {
           this.combatGroup.remove(e.rig.root);
+          this.rigPool.release(e.rig);
           this.disposeTelegraphRing(e.telegraphRing);
           e.telegraphRing = null;
           this.enemies.splice(i, 1);
@@ -2143,6 +2425,14 @@ export class TideGameEngine {
       }
       const freezeSlow = e.freezeTimer > 0 ? 0.35 : 1.0;
       if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+
+      // 受擊擠壓回彈（Squash & Stretch）
+      if (e.hitSquashTimer && e.hitSquashTimer > 0) {
+        e.hitSquashTimer = Math.max(0, e.hitSquashTimer - dt);
+        const sq = e.hitSquashTimer / 0.14;
+        const baseScale = e.archetype === 'boss' ? Math.max(0.45, 1 - e.splitDepth * 0.22) : e.isElite ? 1.22 : 1;
+        e.rig.bodyPivot.scale.set(baseScale * (1 + sq * 0.14), baseScale * (1 - sq * 0.16), baseScale * (1 + sq * 0.14));
+      }
 
       // 受擊閃白恢復（保留精英／首領狂暴發光輪廓）
       if (e.hitFlashTimer > 0) {
@@ -2174,7 +2464,10 @@ export class TideGameEngine {
       if (e.windupTimer > 0) {
         e.windupTimer -= dt;
         const frac = 1 - Math.max(0, e.windupTimer / Math.max(0.01, e.windupDuration));
-        e.rig.bodyPivot.scale.y = 0.82 + frac * 0.28;
+        e.rig.bodyPivot.scale.y = 0.84 + frac * 0.26;
+        // 蓄力前搖高舉雙臂強化動作可讀性
+        e.rig.leftArm.rotation.x = -Math.PI * (0.35 + frac * 0.72);
+        e.rig.rightArm.rotation.x = -Math.PI * (0.35 + frac * 0.72);
         if (e.telegraphRing) {
           (e.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + frac * 0.55;
         }
@@ -2298,9 +2591,14 @@ export class TideGameEngine {
         }
       }
 
-      e.gaitPhase += effSpeed * dt * 2.2;
+      e.gaitPhase += effSpeed * dt * 2.4;
       e.rig.bodyPivot.rotation.y = Math.atan2(nx, nz);
-      e.rig.bodyPivot.position.y = Math.abs(Math.sin(e.gaitPhase)) * 0.08;
+      const stride = Math.sin(e.gaitPhase);
+      e.rig.bodyPivot.position.y = Math.abs(stride) * 0.08;
+      e.rig.leftLeg.rotation.x = stride * 0.52;
+      e.rig.rightLeg.rotation.x = -stride * 0.52;
+      e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * 0.28;
+      e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * 0.28;
     }
 
     // 怪物間多輪實體互斥分離（零 GC 複用暫存陣列，嚴禁怪物彼此重疊穿模）
@@ -2351,6 +2649,12 @@ export class TideGameEngine {
       e.x = THREE.MathUtils.clamp(ex, -hw, hw);
       e.z = THREE.MathUtils.clamp(ez, -hd, hd);
       e.rig.root.position.set(e.x, 0, e.z);
+    }
+
+    // Section 39：每幀重建零 GC 空間雜湊格網供投射物與範圍查詢使用
+    this.enemyGrid.clear();
+    for (let i = 0; i < liveIdx; i++) {
+      this.enemyGrid.insert(livingEnemies[i]);
     }
   }
 
@@ -2530,12 +2834,19 @@ export class TideGameEngine {
       isBoss: e.archetype === 'boss',
     });
 
-    e.hp -= hit.damage;
-    this.damageDealt += hit.damage;
+    const mitigated = e.eliteAffix === 'armored' ? Math.max(1, Math.round(hit.damage * 0.7)) : hit.damage;
+    e.hp -= mitigated;
+    this.damageDealt += mitigated;
     this.recentDmgEvents.push({ t: this.elapsedSec, dmg: hit.damage });
     this.weaponDamageMap[weaponId] = (this.weaponDamageMap[weaponId] ?? 0) + hit.damage;
     e.hitFlashTimer = 0.055;
+    e.hitSquashTimer = 0.14;
 
+    const hasPairSynergy = Object.keys(this.stats.elementPairBonus).length > 0;
+    if (hasPairSynergy && (e.isElite || e.archetype === 'boss') && this.elapsedSec - this.lastSynergyPopupSec > 2.2) {
+      this.lastSynergyPopupSec = this.elapsedSec;
+      this.spawnCombatPopup(e.x, 2.35, e.z, '元素聯組!', 'revive');
+    }
     if (hit.isCrit || e.archetype === 'boss' || e.isElite || hit.damage >= 18) {
       this.spawnCombatPopup(
         e.x,
@@ -2630,10 +2941,29 @@ export class TideGameEngine {
     }
     if (e.isElite) {
       this.elitesKilled += 1;
-      this.spawnCombatPopup(e.x, 2.0, e.z, '精英擊破', 'elite');
+      const lbl = e.eliteAffix ? `精英[${ELITE_AFFIX_LABEL[e.eliteAffix]}]擊破` : '精英擊破';
+      this.spawnCombatPopup(e.x, 2.0, e.z, lbl, 'elite');
+      if (e.eliteAffix === 'twin' && this.enemies.length < 36) {
+        const obs = this.regionScene?.obstacles ?? [];
+        const hw = this.regionScene?.halfWidth ?? 20;
+        const hd = this.regionScene?.halfDepth ?? 20;
+        this.spawnInfected('swarmer', findSafeSpawnPoint(e.x + 1.2, e.z, 0.7, obs, hw, hd));
+        this.spawnInfected('swarmer', findSafeSpawnPoint(e.x - 1.2, e.z, 0.7, obs, hw, hd));
+      } else if (e.eliteAffix === 'pulse') {
+        this.spawnShockwave(e.x, e.z, 0.5, 4.4, 0xf59e0b, 0.32);
+        if (Math.hypot(this.px - e.x, this.pz - e.z) <= 4.4 && this.py < 1.1) {
+          this.applyPlayerDamage(Math.max(4, Math.round(e.damage * 0.8)), null);
+        }
+      }
     }
-    if (e.archetype === 'boss' && e.splitDepth === 0) {
-      this.bossesKilled += 1;
+    if (e.archetype === 'boss') {
+      if (e.splitDepth === 0) {
+        this.bossesKilled += 1;
+      }
+      // v2.2.0：首領討伐雙層衝擊波（內圈赤紅 + 外圈琥珀金）
+      this.spawnShockwave(e.x, e.z, 0.8, 6.4, 0xef4444, 0.34);
+      this.spawnShockwave(e.x, e.z, 1.2, 9.6, 0xfbbf24, 0.48);
+      this.particles.burst(e.x, 1.5, e.z, 24, 0xfbbf24, 7.6, 0.25, 0.56, 12);
     }
 
     this.hitstopTimer = Math.max(this.hitstopTimer, e.archetype === 'boss' ? 0.065 : e.isElite ? 0.045 : 0.028);
@@ -2817,9 +3147,11 @@ export class TideGameEngine {
         continue;
       }
 
-      // 玩家投射物碰撞感染者
+      // 玩家投射物碰撞感染者（透過空間雜湊格網 O(1) 查詢近鄰候選）
       let remove = false;
-      for (const e of this.enemies) {
+      const nearby = this.enemyGrid.queryRadius(p.x, p.z, p.radius + 1.5, this.gridQueryScratch);
+      for (let ei = 0; ei < nearby.length; ei++) {
+        const e = nearby[ei];
         if (e.dying || p.hitIds.has(e.id)) continue;
         if (Math.hypot(e.x - p.x, e.z - p.z) < e.radius + p.radius) {
           p.hitIds.add(e.id);
@@ -2906,7 +3238,7 @@ export class TideGameEngine {
   }
 
   private updatePickups(dt: number) {
-    const magnetRange = 6.2;
+    const magnetRange = this.waveVacuumActive ? 120 : 6.2;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.age += dt;
@@ -2916,8 +3248,8 @@ export class TideGameEngine {
       const dx = this.px - pk.x;
       const dz = this.pz - pk.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < magnetRange) {
-        const pull = 14 * dt;
+      if (dist < magnetRange && (!this.waveVacuumActive || pk.kind !== 'heart')) {
+        const pull = (this.waveVacuumActive ? 34 : 14) * dt;
         pk.x += (dx / (dist || 1)) * pull;
         pk.z += (dz / (dist || 1)) * pull;
         pk.mesh.position.x = pk.x;
@@ -2971,6 +3303,14 @@ export class TideGameEngine {
         this.disposeSupplyPod();
         this.sound.playChestOpen();
         this.particles.burst(px, 1.0, pz, 24, 0x22d3ee, 7, 0.22, 0.5, 8);
+        if (this.wave % 6 === 0 && this.runCredits >= 18) {
+          this.fieldTerminalOpen = true;
+          this.phase = 'paused';
+          this.input.clearAll();
+          this.syncBodyState();
+          this.emitSnapshot();
+          return;
+        }
         if (reward === 'credits') {
           const bonusCr = 12 + this.wave * 4;
           this.runCredits += bonusCr;
@@ -3047,6 +3387,12 @@ export class TideGameEngine {
           elapsedSec: Math.round(this.elapsedSec),
           regionId: this.currentRegion.id,
           difficulty: this.profile.selectedDifficulty,
+          isEndless: this.isEndless,
+          weaponTelemetry: this.profile.equippedWeaponIds.map((weaponId) => ({
+            weaponId,
+            damage: 0,
+            kills: 0,
+          })),
         });
         this.emitSnapshot();
       }
@@ -3087,6 +3433,11 @@ export class TideGameEngine {
       regionId: this.currentRegion.id,
       difficulty: this.profile.selectedDifficulty,
       isEndless: this.isEndless,
+      weaponTelemetry: this.profile.equippedWeaponIds.map((weaponId) => ({
+        weaponId,
+        damage: Math.round(this.weaponDamageMap[weaponId] ?? 0),
+        kills: this.weaponKillsMap[weaponId] ?? 0,
+      })),
     });
     this.emitSnapshot();
   }
@@ -3225,6 +3576,29 @@ export class TideGameEngine {
       activeSupplyPod: this.supplyPod
         ? { progress: this.supplyPod.progress, kindLabel: this.supplyPod.kindLabel }
         : null,
+      waveRestCountdown:
+        !this.isSandbox && this.waveSpawnRemaining === 0 && !this.enemies.some((e) => !e.dying)
+          ? Math.max(0, Number((1.6 - this.waveRestTimer).toFixed(1)))
+          : 0,
+      canCallWaveEarly:
+        !this.isSandbox &&
+        this.waveSpawnRemaining === 0 &&
+        !this.enemies.some((e) => !e.dying) &&
+        this.waveRestTimer > 0 &&
+        (this.isEndless || this.wave < this.currentRegion.targetWaves),
+      fieldTerminal: this.fieldTerminalOpen
+        ? { runCredits: this.runCredits, healCost: 18, rerollCost: 22, banishCost: 20, shieldCost: 16 }
+        : null,
+      perf: this.showPerfTelemetry
+        ? {
+            fps: Math.round(1000 / Math.max(1, this.smoothFrameMs)),
+            frameMs: Number(this.smoothFrameMs.toFixed(1)),
+            drawCalls: this.bundle.renderer.info.render.calls,
+            enemies: this.enemies.length,
+            projectiles: this.projectiles.length,
+            pickups: this.pickups.length,
+          }
+        : null,
       activeWeaponIds: this.profile.equippedWeaponIds,
       weaponCooldownProgress,
       weaponTelemetry,
@@ -3247,6 +3621,11 @@ export class TideGameEngine {
     this.projMatCache.clear();
     for (const mat of this.pickupMatCache.values()) mat.dispose();
     this.pickupMatCache.clear();
+    if (this.statusAuraMesh) {
+      this.combatGroup.remove(this.statusAuraMesh);
+      (this.statusAuraMesh.material as THREE.Material).dispose();
+      this.statusAuraMesh = null;
+    }
     this.sound.dispose();
     if (this.regionScene) this.regionScene.dispose();
     this.particles.dispose();

@@ -19,6 +19,7 @@ import {
 import { getWeaponLevelStats, WEAPON_MAP } from '../game/data/weapons';
 import type { ChestDropResult } from '../game/logic/chestLoot';
 import type { MetaProfile } from '../game/logic/metaStore';
+import { SoundSynth } from '../game/engine/audio';
 import {
   AccessorySchematicSvg,
   ArmorSchematicSvg,
@@ -47,6 +48,22 @@ const KIND_LABEL: Record<ChestDropResult['kind'], string> = {
   amulet: '核心護符',
   ring: '作戰戒指',
 };
+
+const CHEST_RARITY_RANK: Record<Rarity, number> = {
+  worn: -1,
+  common: 0,
+  refined: 1,
+  advanced: 2,
+  elite: 3,
+  mythic: 4,
+};
+
+function getChestRadialWash(rarity: Rarity, color: string): string | undefined {
+  if (rarity === 'advanced' || rarity === 'elite' || rarity === 'mythic') {
+    return `radial-gradient(ellipse 80% 60% at 50% 0%, ${color}28 0%, transparent 72%)`;
+  }
+  return undefined;
+}
 
 function describeDropStats(drop: ChestDropResult): string {
   if (drop.kind === 'weapon') {
@@ -79,24 +96,34 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
   });
   const [decrypting, setDecrypting] = useState(false);
   const [latestEntry, setLatestEntry] = useState<DropLogEntry | null>(null);
+  const [batchEntries, setBatchEntries] = useState<DropLogEntry[]>([]);
   const [history, setHistory] = useState<DropLogEntry[]>([]);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const seqRef = useRef(0);
+  const synthRef = useRef<SoundSynth | null>(null);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      synthRef.current?.dispose();
     };
   }, []);
+
+  const playRevealChime = (rarity: Rarity) => {
+    if (profile.mutedPref) return;
+    if (!synthRef.current) synthRef.current = new SoundSynth();
+    synthRef.current.setMuted(Boolean(profile.mutedPref));
+    synthRef.current.playRarityReveal(rarity);
+  };
 
   const chestDef = SUPPLY_CHESTS[selectedTier];
   const ownedCount = profile.ownedChests[selectedTier] ?? 0;
   const tierColor = RARITY_COLOR[selectedTier];
 
-  const triggerBatchOpen = () => {
+  const triggerBatchOpen = (openAll = false) => {
     setFeedbackMsg(null);
-    const batchCount = Math.min(5, ownedCount);
+    const batchCount = openAll ? Math.min(50, ownedCount) : Math.min(5, ownedCount);
     if (batchCount <= 0) {
       setFeedbackMsg('目前沒有此階補給箱庫存。');
       return;
@@ -127,12 +154,20 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
       };
     });
 
+    const ranked = [...entries].sort(
+      (a, b) => CHEST_RARITY_RANK[b.drop.rarity] - CHEST_RARITY_RANK[a.drop.rarity],
+    );
+
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setDecrypting(true);
     setLatestEntry(null);
+    setBatchEntries([]);
     timerRef.current = window.setTimeout(() => {
       setDecrypting(false);
-      setLatestEntry(entries[entries.length - 1] ?? null);
+      const topEntry = ranked[0] ?? null;
+      setLatestEntry(topEntry);
+      setBatchEntries(ranked.slice(0, 6));
+      if (topEntry) playRevealChime(topEntry.drop.rarity);
       setHistory((prev) => [...entries.reverse(), ...prev].slice(0, 12));
       timerRef.current = null;
     }, 260);
@@ -178,12 +213,14 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     setDecrypting(true);
     setLatestEntry(null);
+    setBatchEntries([]);
 
     // 260ms 精密解碼脈衝後揭曉戰利品（節奏俐落，兼具開箱儀式感）
     timerRef.current = window.setTimeout(() => {
       setDecrypting(false);
       setLatestEntry(entry);
-      setHistory((prev) => [entry, ...prev].slice(0, 8));
+      playRevealChime(entry.drop.rarity);
+      setHistory((prev) => [entry, ...prev].slice(0, 12));
       timerRef.current = null;
     }, 260);
   };
@@ -219,6 +256,32 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
     );
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      if (e.key >= '1' && e.key <= '5') {
+        const idx = Number(e.key) - 1;
+        const tier = CHEST_ORDER[idx];
+        if (tier) {
+          setSelectedTier(tier);
+          setLatestEntry(null);
+          setBatchEntries([]);
+          setFeedbackMsg(null);
+        }
+        return;
+      }
+      if ((e.key === ' ' || e.key === 'Enter') && !decrypting && ownedCount > 0) {
+        e.preventDefault();
+        triggerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [decrypting, ownedCount, selectedTier, profile]);
+
   const dropRateEntries = Object.entries(chestDef.dropRates) as [Rarity, number][];
 
   return (
@@ -237,8 +300,36 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           {/* 左側：補給箱解碼舞台 / 戰利品揭曉卡 */}
-          <div className="lg:col-span-7 flex flex-col items-center justify-center min-h-[220px] bg-[#0a0e13] border border-slate-800/90 p-5 relative">
+          <div
+            className="lg:col-span-7 flex flex-col items-center justify-center min-h-[220px] bg-[#0a0e13] border border-slate-800/90 p-5 relative overflow-hidden"
+            style={
+              latestEntry && !decrypting
+                ? {
+                    backgroundImage: getChestRadialWash(
+                      latestEntry.drop.rarity,
+                      RARITY_COLOR[latestEntry.drop.rarity],
+                    ),
+                  }
+                : undefined
+            }
+          >
+            {latestEntry &&
+              !decrypting &&
+              (latestEntry.drop.rarity === 'advanced' ||
+                latestEntry.drop.rarity === 'elite' ||
+                latestEntry.drop.rarity === 'mythic') && (
+                <div
+                  key={`sheen-${latestEntry.key}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-1/3"
+                  style={{
+                    background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[latestEntry.drop.rarity]}33, transparent)`,
+                    animation: 'rarity-sheen 0.9s ease-out 1 both',
+                  }}
+                />
+              )}
             {latestEntry && !decrypting ? (
+              <div className="w-full flex flex-col gap-4">
               <div
                 key={latestEntry.key}
                 data-testid="chest-reveal-card"
@@ -285,19 +376,66 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                     <button
                       type="button"
                       onClick={onGoToArsenal}
-                      className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
+                      className="tactical-cut px-4 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
                     >
                       前往軍械整備裝備
                     </button>
                     <button
                       type="button"
-                      onClick={() => setLatestEntry(null)}
+                      onClick={() => {
+                        setLatestEntry(null);
+                        setBatchEntries([]);
+                      }}
                       className="px-3.5 py-2 bg-[#161e29] hover:bg-[#1f2a39] border border-slate-700 text-slate-200 text-xs cursor-pointer transition-colors"
                     >
                       返回檢視箱體
                     </button>
                   </div>
                 </div>
+              </div>
+              {batchEntries.length > 1 && (
+                <div className="pt-3 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-2">
+                    <span>本次連開精選（按最高稀有度排序，點擊檢視）</span>
+                    <span>TOP {batchEntries.length}</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {batchEntries.map((item, idx) => {
+                      const c = RARITY_COLOR[item.drop.rarity];
+                      const active = latestEntry.key === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => setLatestEntry(item)}
+                          style={{ animationDelay: `${idx * 45}ms` }}
+                          className={`animate-card-deal relative px-2 py-1.5 text-left border cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#17212e] border-amber-400'
+                              : 'bg-[#101620] border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          <div
+                            className="absolute top-0 left-0 right-0 h-[2px]"
+                            style={{ backgroundColor: c }}
+                          />
+                          <div className="flex items-center justify-between gap-1 text-[10px]">
+                            <span style={{ color: c }} className="font-bold">
+                              {RARITY_LABEL[item.drop.rarity]}
+                            </span>
+                            {item.isNew && (
+                              <span className="text-lime-400 font-semibold">NEW</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-100 truncate mt-0.5">
+                            {item.drop.name}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               </div>
             ) : (
               <div className="flex flex-col items-center text-center">
@@ -379,7 +517,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 data-testid="open-owned-chest"
                 disabled={ownedCount <= 0 || decrypting}
                 onClick={() => triggerOpen(false)}
-                className="py-3 px-4 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                className="tactical-cut py-3 px-4 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
               >
                 開啟庫存 ({ownedCount})
               </button>
@@ -388,20 +526,32 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 data-testid="buy-open-chest"
                 disabled={profile.credits < chestDef.costCR || decrypting}
                 onClick={() => triggerOpen(true)}
-                className="py-3 px-4 text-xs font-bold font-mono tabular-nums bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                className="tactical-cut py-3 px-4 text-xs font-bold font-mono tabular-nums bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
               >
                 {chestDef.costCR.toLocaleString()} CR 購買並開啟
               </button>
               {ownedCount >= 2 && (
-                <button
-                  type="button"
-                  data-testid="open-batch-chest"
-                  disabled={decrypting}
-                  onClick={triggerBatchOpen}
-                  className="sm:col-span-2 py-2.5 px-4 text-xs font-bold bg-[#142334] hover:bg-[#1c324a] border border-sky-500/70 text-sky-200 cursor-pointer disabled:opacity-50 transition-colors"
-                >
-                  一鍵連開庫存 ×{Math.min(5, ownedCount)}
-                </button>
+                <div className="sm:col-span-2 flex gap-2">
+                  <button
+                    type="button"
+                    data-testid="open-batch-chest"
+                    disabled={decrypting}
+                    onClick={() => triggerBatchOpen(false)}
+                    className="flex-1 py-2.5 px-4 text-xs font-bold bg-[#142334] hover:bg-[#1c324a] border border-sky-500/70 text-sky-200 cursor-pointer disabled:opacity-50 transition-colors"
+                  >
+                    一鍵連開庫存 ×{Math.min(5, ownedCount)}
+                  </button>
+                  {ownedCount > 5 && (
+                    <button
+                      type="button"
+                      disabled={decrypting}
+                      onClick={() => triggerBatchOpen(true)}
+                      className="px-4 py-2.5 text-xs font-bold bg-[#1f2937] hover:bg-[#2c3b4f] border border-amber-500/70 text-amber-300 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                    >
+                      開啟全部 ({Math.min(50, ownedCount)})
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </div>

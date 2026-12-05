@@ -211,6 +211,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
             const active = r.id === selectedRegion.id;
             const cleared = profile.clearedRegions.includes(r.id);
           const nightmareCleared = (profile.lifetimeStats.clearedNightmareRegions ?? []).includes(r.id);
+          const bestWave = profile.regionBestWave?.[r.id] ?? 0;
             const isUrban = !r.palette.indoor;
             return (
               <button
@@ -242,12 +243,19 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
                           已壓制
                         </span>
                       )}
+                      {nightmareCleared && (
+                        <span className="px-1 py-0.2 text-[9px] font-bold bg-rose-950/80 border border-rose-500/60 text-rose-300 shrink-0">
+                          噩夢
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5">
                       <BiomeGlyph indoor={r.palette.indoor} className="w-3 h-3 shrink-0" />
                       <span>{isUrban ? '地表都市' : '地下封閉'}</span>
                       <span className="text-slate-600">·</span>
-                      <span className="font-mono tabular-nums">{r.targetWaves} 尸潮</span>
+                      <span className="font-mono tabular-nums">
+                        {bestWave > 0 ? `W${bestWave}/${r.targetWaves}` : `${r.targetWaves} 尸潮`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -260,6 +268,19 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
                     {r.gridWidth}×{r.gridDepth}
                   </div>
                 </div>
+
+                {/* 底部 2px 推進進度微條 */}
+                {bestWave > 0 && (
+                  <div className="absolute bottom-0 left-[3px] right-0 h-[2px] bg-slate-900">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${Math.min(100, Math.round((bestWave / Math.max(1, r.targetWaves)) * 100))}%`,
+                        backgroundColor: cleared ? '#84cc16' : '#f59e0b',
+                      }}
+                    />
+                  </div>
+                )}
               </button>
             );
           })}
@@ -307,9 +328,33 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
                 {selectedRegion.palette.indoor ? '地下封閉環境' : '地表都市廢墟（含遠距高樓與邊緣灰霧）'}
               </span>
             </div>
-            <h2 className="text-xl font-black text-slate-100 tracking-wide mt-1">
-              {selectedRegion.name}
-            </h2>
+            <div className="flex flex-wrap items-center gap-3 mt-1">
+              <h2 className="text-xl font-black text-slate-100 tracking-wide">
+                {selectedRegion.name}
+              </h2>
+              {(() => {
+                const threatLevel = Math.min(
+                  5,
+                  Math.max(1, Math.ceil(selectedRegion.index / 2) + (diff.multiplier >= 2 ? 1 : 0)),
+                );
+                const threatColor =
+                  threatLevel >= 5 ? '#ef4444' : threatLevel >= 3 ? '#f59e0b' : '#84cc16';
+                return (
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#090d12] border border-slate-800">
+                    <span className="text-[10px] font-mono text-slate-400">威脅等級</span>
+                    <div className="flex items-center gap-0.5" aria-label={`威脅等級 ${threatLevel} / 5`}>
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="w-2.5 h-1.5 block"
+                          style={{ backgroundColor: i < threatLevel ? threatColor : '#1e293b' }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
 
           <div className="flex items-center gap-1 bg-[#090d12] p-1 border border-slate-800">
@@ -400,7 +445,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
             type="button"
             data-testid="region-deploy-cta"
             onClick={onDeploy}
-            className="px-6 py-2.5 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors shrink-0"
+            className="tactical-cut px-6 py-2.5 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors shrink-0"
           >
             部署至 {selectedRegion.name}
           </button>

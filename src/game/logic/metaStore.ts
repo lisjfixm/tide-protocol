@@ -2,10 +2,11 @@
  * 《潮蝕協議》幸存者元進度儲存層（v0.2.0）
  * 涵蓋信用點、強化樹、武器庫、護甲／飾品升級（GDD 10.1–10.3）、補給箱、職業、96 項里程碑領獎與存檔匯出入
  */
+import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
 import { ACCESSORY_MAP, ARMOR_MAP, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
 import { SKILL_NODE_MAP } from '../data/skillTree';
-import type { ArmorSlot, ChestTier, DifficultyId } from '../data/types';
+import type { ArmorSlot, ChestTier, DifficultyId, WeaponMasteryEntry, WeaponTelemetryItem } from '../data/types';
 import { WEAPON_MAP } from '../data/weapons';
 import { rollSupplyChest, type ChestDropResult } from './chestLoot';
 import type { EquippedLoadout } from './stats';
@@ -48,9 +49,20 @@ export interface MetaProfile {
   unlockedClasses: string[];
   activeClassId: string;
   clearedRegions: string[];
+  regionBestWave: Record<string, number>;
   claimedMilestoneIds: string[];
   loadoutPresets: (LoadoutPreset | null)[];
   recentRuns: RunHistoryEntry[];
+  weaponMastery: Record<string, WeaponMasteryEntry>;
+  dailyContracts: {
+    dateKey: string;
+    progress: Record<string, number>;
+    claimedIds: string[];
+  };
+  screenShakeScale: number;
+  colorblindMode: boolean;
+  floatingJoystick: boolean;
+  mutedPref: boolean;
   /** 是否開啟恐怖廢墟遠景細節（大樓窗內殭屍與受襲剪影、閃爍街燈、探照燈與漂浮煙塵） */
   highDetailVista: boolean;
   /** 是否顯示極簡戰鬥浮字 */
@@ -105,9 +117,20 @@ export function createInitialProfile(): MetaProfile {
     unlockedClasses: ['scavenger'],
     activeClassId: 'scavenger',
     clearedRegions: [],
+    regionBestWave: {},
     claimedMilestoneIds: [],
     loadoutPresets: [null, null, null],
     recentRuns: [],
+    weaponMastery: {},
+    dailyContracts: {
+      dateKey: getTodayDateKey(),
+      progress: {},
+      claimedIds: [],
+    },
+    screenShakeScale: 1,
+    colorblindMode: false,
+    floatingJoystick: false,
+    mutedPref: false,
     highDetailVista: true,
     showDamageNumbers: true,
     showRadar: true,
@@ -138,9 +161,27 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
         ? parsed.loadoutPresets
         : [null, null, null],
     recentRuns: Array.isArray(parsed.recentRuns) ? parsed.recentRuns.slice(0, 10) : [],
+    weaponMastery: parsed.weaponMastery && typeof parsed.weaponMastery === 'object' ? parsed.weaponMastery : {},
+    dailyContracts:
+      parsed.dailyContracts && parsed.dailyContracts.dateKey === getTodayDateKey()
+        ? {
+            dateKey: parsed.dailyContracts.dateKey,
+            progress: parsed.dailyContracts.progress ?? {},
+            claimedIds: Array.isArray(parsed.dailyContracts.claimedIds) ? parsed.dailyContracts.claimedIds : [],
+          }
+        : {
+            dateKey: getTodayDateKey(),
+            progress: {},
+            claimedIds: [],
+          },
+    screenShakeScale: typeof parsed.screenShakeScale === 'number' ? parsed.screenShakeScale : 1,
+    colorblindMode: Boolean(parsed.colorblindMode),
+    floatingJoystick: Boolean(parsed.floatingJoystick),
+    mutedPref: Boolean(parsed.mutedPref),
     claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
       ? parsed.claimedMilestoneIds.filter((id): id is string => typeof id === 'string')
       : [],
+    regionBestWave: parsed.regionBestWave && typeof parsed.regionBestWave === 'object' ? parsed.regionBestWave : {},
     clearedRegions: Array.isArray(parsed.clearedRegions)
       ? parsed.clearedRegions.filter((id): id is string => typeof id === 'string')
       : [],
@@ -180,7 +221,7 @@ export function exportProfileJson(profile: MetaProfile): string {
   return JSON.stringify(
     {
       schema: 'tide_erosion_protocol_save',
-      version: '0.2.0',
+      version: '1.5.0',
       exportedAt: new Date().toISOString(),
       profile,
     },
@@ -678,4 +719,131 @@ export function autoEquipBestLoadout(profile: MetaProfile): MetaProfile {
     equippedAmuletId: bestAmulet,
     equippedRingId: bestRing,
   };
+}
+
+
+/** 同步更新武器生涯熟練度與當日戰術懸賞合約進度 */
+export function recordRunMasteryAndContracts(
+  profile: MetaProfile,
+  params: {
+    kills: number;
+    elitesKilled: number;
+    bossesKilled: number;
+    maxKillStreak: number;
+    damageDealt: number;
+    victory: boolean;
+    weaponTelemetry: WeaponTelemetryItem[];
+  },
+  dateKey = getTodayDateKey(),
+): MetaProfile {
+  const nextMastery: Record<string, WeaponMasteryEntry> = { ...(profile.weaponMastery ?? {}) };
+  for (const item of params.weaponTelemetry) {
+    const prev = nextMastery[item.weaponId] ?? { totalDamage: 0, totalKills: 0, runsUsed: 0 };
+    nextMastery[item.weaponId] = {
+      totalDamage: prev.totalDamage + item.damage,
+      totalKills: prev.totalKills + item.kills,
+      runsUsed: prev.runsUsed + 1,
+    };
+  }
+
+  const baseDaily =
+    profile.dailyContracts?.dateKey === dateKey
+      ? profile.dailyContracts
+      : { dateKey, progress: {}, claimedIds: [] };
+  const nextProg = { ...baseDaily.progress };
+  nextProg.kills = (nextProg.kills ?? 0) + params.kills;
+  nextProg.elites = (nextProg.elites ?? 0) + params.elitesKilled;
+  nextProg.bosses = (nextProg.bosses ?? 0) + params.bossesKilled;
+  nextProg.victories = (nextProg.victories ?? 0) + (params.victory ? 1 : 0);
+  nextProg.streak = Math.max(nextProg.streak ?? 0, params.maxKillStreak);
+  nextProg.damage = (nextProg.damage ?? 0) + params.damageDealt;
+  nextProg.runs = (nextProg.runs ?? 0) + 1;
+
+  return {
+    ...profile,
+    weaponMastery: nextMastery,
+    dailyContracts: {
+      dateKey,
+      progress: nextProg,
+      claimedIds: baseDaily.claimedIds,
+    },
+  };
+}
+
+/** 領取已完成之每日戰術懸賞合約獎勵 */
+export function claimDailyContract(
+  profile: MetaProfile,
+  contractId: string,
+  dateKey = getTodayDateKey(),
+): { ok: boolean; profile: MetaProfile; reason?: string } {
+  const contracts = generateDailyContracts(dateKey);
+  const def = contracts.find((c) => c.id === contractId);
+  if (!def) return { ok: false, profile, reason: '非今日合約' };
+
+  const dc =
+    profile.dailyContracts?.dateKey === dateKey
+      ? profile.dailyContracts
+      : { dateKey, progress: {}, claimedIds: [] };
+  if (dc.claimedIds.includes(contractId)) return { ok: false, profile, reason: '已領取' };
+  const current = dc.progress[def.metric] ?? 0;
+  if (current < def.target) return { ok: false, profile, reason: '尚未達成目標' };
+
+  const nextChests = { ...profile.ownedChests };
+  if (def.rewardChest) {
+    nextChests[def.rewardChest] = (nextChests[def.rewardChest] ?? 0) + 1;
+  }
+
+  return {
+    ok: true,
+    profile: {
+      ...profile,
+      credits: profile.credits + def.rewardCR,
+      ownedChests: nextChests,
+      dailyContracts: {
+        dateKey,
+        progress: dc.progress,
+        claimedIds: [...dc.claimedIds, contractId],
+      },
+      lifetimeStats: {
+        ...profile.lifetimeStats,
+        totalCredits: profile.lifetimeStats.totalCredits + def.rewardCR,
+      },
+    },
+  };
+}
+
+
+/** 一鍵強化所有滿足 GDD 10.1–10.3 CR 與 copies 條件的已持有護甲與飾品 */
+export function upgradeAllAffordableGear(
+  profile: MetaProfile,
+): { ok: boolean; profile: MetaProfile; upgradedCount: number; totalSpentCR: number } {
+  let current = profile;
+  let upgradedCount = 0;
+  let totalSpentCR = 0;
+
+  let progress = true;
+  let guard = 0;
+  while (progress && guard < 120) {
+    progress = false;
+    guard++;
+    for (const aid of Object.keys(current.ownedArmors)) {
+      const res = upgradeArmorLevel(current, aid);
+      if (res.ok) {
+        current = res.profile;
+        upgradedCount += 1;
+        totalSpentCR += res.costCR;
+        progress = true;
+      }
+    }
+    for (const accId of Object.keys(current.ownedAccessories)) {
+      const res = upgradeAccessoryLevel(current, accId);
+      if (res.ok) {
+        current = res.profile;
+        upgradedCount += 1;
+        totalSpentCR += res.costCR;
+        progress = true;
+      }
+    }
+  }
+  return { ok: upgradedCount > 0, profile: current, upgradedCount, totalSpentCR };
 }

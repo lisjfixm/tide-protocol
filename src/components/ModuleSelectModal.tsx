@@ -1,11 +1,15 @@
 /**
- * 《潮蝕協議》專業局內數據緩存升級：改造模組三選一彈窗（v0.2.0）
- * 包含：實時附錄 A 階級權重分布條、武器元素聯組相容提示、戰術重骰 [R]、已疊加層數與作戰面板摘要
+ * 《潮蝕協議》v1.8.0 升級改造模組三選一畫面（對齊 GDD 第 4 章與附錄 A）
+ * - 三卡階梯進場與高稀有度（突入／菁英／永續）專屬氣場掃光
+ * - 懸停／方向鍵選中即時「裝載後數值預覽（Before → After）」與 GDD 硬上限提示
+ * - 220ms 進場防誤觸鎖定、←/→ 鍵盤預覽與 Enter 確認裝載
+ * - 武器元素聯組契合標記、戰術重骰 [R] 與本局放逐操作
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   RARITY_COLOR,
   RARITY_LABEL,
+  STAT_CAPS,
   type ElementType,
   type ModuleCardDef,
   type ModuleRarity,
@@ -40,6 +44,24 @@ const PAIR_ELEMENTS: Record<string, ElementType[]> = {
   nullToxin: ['null', 'toxin'],
 };
 
+function previewStatsWithCard(base: PlayerStats, card: ModuleCardDef | null): PlayerStats {
+  if (!card) return base;
+  const d = card.delta;
+  return {
+    ...base,
+    maxHealth: d.maxHealthMult ? Math.round(base.maxHealth * (1 + d.maxHealthMult)) : base.maxHealth,
+    damageMult: d.damageMult ? Number((base.damageMult + d.damageMult).toFixed(2)) : base.damageMult,
+    critChance: d.critChance ? Math.min(100, base.critChance + d.critChance) : base.critChance,
+    attackSpeedPct: d.attackSpeedPct ? base.attackSpeedPct + d.attackSpeedPct : base.attackSpeedPct,
+    armor: d.armor ? Math.min(STAT_CAPS.armor, base.armor + d.armor) : base.armor,
+    evasion: d.evasion ? Math.min(STAT_CAPS.evasion, base.evasion + d.evasion) : base.evasion,
+    moveSpeedMult: d.moveSpeedMult
+      ? Math.max(0.45, Number((base.moveSpeedMult + d.moveSpeedMult).toFixed(2)))
+      : base.moveSpeedMult,
+    probeLuck: d.probeLuck ? Math.min(STAT_CAPS.probeLuck, base.probeLuck + d.probeLuck) : base.probeLuck,
+  };
+}
+
 export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
   level,
   probeLuck,
@@ -53,6 +75,37 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
   onReroll,
   onBanish,
 }) => {
+  const [focusedIdx, setFocusedIdx] = useState<number>(0);
+  const [inputReady, setInputReady] = useState<boolean>(false);
+
+  // 220ms 進場防誤觸鎖定（避免戰鬥中切換升級瞬間誤按）
+  useEffect(() => {
+    setInputReady(false);
+    setFocusedIdx(0);
+    const id = window.setTimeout(() => setInputReady(true), 220);
+    return () => window.clearTimeout(id);
+  }, [level, choices]);
+
+  // 鍵盤左右鍵切換數值預覽、Enter 確認裝載
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!inputReady || choices.length === 0) return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        setFocusedIdx((prev) => (prev - 1 + choices.length) % choices.length);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        setFocusedIdx((prev) => (prev + 1) % choices.length);
+      } else if (e.code === 'Enter') {
+        e.preventDefault();
+        const picked = choices[focusedIdx];
+        if (picked) onSelect(picked.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inputReady, choices, focusedIdx, onSelect]);
+
   const tierPercentages = useMemo(() => {
     const weights = computeTierWeights({
       level,
@@ -102,54 +155,57 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
     return null;
   };
 
+  const focusedCard = choices[focusedIdx] ?? null;
+  const previewStats = useMemo(
+    () => previewStatsWithCard(currentStats, focusedCard),
+    [currentStats, focusedCard],
+  );
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="選擇改造模組"
       data-testid="module-select-modal"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-3 sm:p-5 overflow-y-auto"
     >
-      <div className="relative w-full max-w-[960px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto">
-        <CornerBrackets color="rgba(245,158,11,0.55)" />
+      <div className="animate-modal-enter relative w-full max-w-[980px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto">
+        <CornerBrackets color="rgba(245,158,11,0.6)" />
         <div className="h-[2px] w-full bg-amber-500" />
 
-        {/* 頂部升級標題、重骰與附錄 A 抽池概率分布 */}
-        <div className="px-5 sm:px-6 pt-5 pb-4 bg-[#0b0f14] border-b border-slate-800">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+        {/* 頂部升級標題、精簡附錄 A 比例條與重骰 */}
+        <div className="px-5 sm:px-6 pt-4 pb-3.5 bg-[#0b0f14] border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2.5 text-xs text-slate-400 font-mono tabular-nums">
-                <span className="text-amber-400 font-bold">數據緩存等級 Lv.{level}</span>
-                <span aria-hidden="true">·</span>
+              <div className="flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums">
+                <span className="px-1.5 py-0.5 bg-amber-500/15 border border-amber-500/50 text-amber-300 font-bold">
+                  Lv.{level}
+                </span>
                 <span>偵測度 {probeLuck}%</span>
                 <span aria-hidden="true">·</span>
-                <span>本局臨時裝載</span>
+                <span className="text-slate-400">方向鍵預覽 · 1–3 或 Enter 裝載</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-100 tracking-wide mt-1">
-                選擇一項改造模組
+                選擇改造模組
               </h2>
             </div>
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                data-testid="reroll-modules-btn"
-                disabled={rerollsLeft <= 0}
-                onClick={onReroll}
-                className="px-3 py-1.5 bg-[#161f2b] hover:bg-[#1f2b3c] disabled:bg-[#11151c] border border-slate-700 disabled:border-slate-800 text-amber-300 disabled:text-slate-600 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
-              >
-                <IconReroll className="w-3.5 h-3.5" />
-                <span>戰術重骰 ({rerollsLeft})</span>
-                <span className="hidden sm:inline font-mono text-[10px] opacity-75">[R]</span>
-              </button>
-              <div className="text-xs text-slate-400 hidden sm:block">
-                按 <span className="font-mono text-amber-300">1–3</span> 或點擊卡片即時裝載
-              </div>
-            </div>
+            <button
+              type="button"
+              data-testid="reroll-modules-btn"
+              disabled={rerollsLeft <= 0}
+              onClick={onReroll}
+              className="px-3.5 py-2 bg-[#161f2b] hover:bg-[#1f2b3c] disabled:bg-[#11151c] border border-slate-700 disabled:border-slate-800 text-amber-300 disabled:text-slate-500 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
+            >
+              <IconReroll className="w-3.5 h-3.5" />
+              <span>戰術重骰 ({rerollsLeft})</span>
+              <span className="hidden sm:inline font-mono text-[10px] opacity-80">[R]</span>
+            </button>
           </div>
 
-          <div className="mt-3.5">
-            <div className="w-full h-1.5 flex overflow-hidden bg-slate-900">
+          {/* 精簡附錄 A 階級抽率微條 */}
+          <div className="mt-3 flex flex-col gap-1">
+            <div className="w-full h-1 flex overflow-hidden bg-slate-900">
               {tierPercentages.map(({ tier, pct }) => (
                 <div
                   key={tier}
@@ -158,8 +214,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                 />
               ))}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-400">
-              <span className="text-slate-500">當前檔位機率：</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] font-mono tabular-nums text-slate-400">
               {tierPercentages.map(({ tier, pct }) => (
                 <span key={tier} style={{ color: RARITY_COLOR[tier] }}>
                   {RARITY_LABEL[tier]} {pct.toFixed(1)}%
@@ -169,32 +224,64 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
           </div>
         </div>
 
-        {/* 三選一精密硬體模組卡片 */}
+        {/* 三選一階梯進場模組卡片 */}
         <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
           {choices.map((card, idx) => {
             const color = RARITY_COLOR[card.rarity];
             const ownedStacks = stackMap[card.id] ?? 0;
             const synergy = getSynergyBadge(card);
+            const isFocused = idx === focusedIdx;
+            const isHighRarity =
+              card.rarity === 'advanced' || card.rarity === 'elite' || card.rarity === 'mythic';
 
             return (
               <button
-                key={card.id}
+                key={`${card.id}-${idx}`}
                 type="button"
                 data-testid={`module-choice-${idx}`}
-                onClick={() => onSelect(card.id)}
-                className="relative text-left bg-[#131922] hover:bg-[#192330] border border-slate-700/80 hover:border-amber-400 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer group overflow-hidden"
+                onMouseEnter={() => setFocusedIdx(idx)}
+                onFocus={() => setFocusedIdx(idx)}
+                onClick={() => {
+                  if (inputReady) onSelect(card.id);
+                }}
+                style={{
+                  animationDelay: `${idx * 60}ms`,
+                  borderColor: isFocused ? color : isHighRarity ? `${color}66` : undefined,
+                  boxShadow: isFocused
+                    ? `0 0 24px ${color}2e, inset 0 0 18px ${color}18`
+                    : isHighRarity
+                      ? `inset 0 0 16px ${color}14`
+                      : undefined,
+                }}
+                className="animate-card-deal relative text-left bg-[#131922] hover:bg-[#182230] border border-slate-700/80 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-150 cursor-pointer group overflow-hidden"
               >
                 <div
                   className="absolute top-0 left-0 right-0 h-[3px]"
                   style={{ backgroundColor: color }}
                 />
 
+                {/* 高稀有度專屬純 CSS 斜向掃光 */}
+                {isHighRarity && (
+                  <div
+                    className="rarity-sheen-bar pointer-events-none absolute inset-y-0 left-0 w-16 opacity-15"
+                    style={{
+                      background: `linear-gradient(90deg, transparent, ${color}, transparent)`,
+                    }}
+                  />
+                )}
+
                 <div>
-                  <div className="flex items-center justify-between text-xs mb-3.5">
+                  <div className="flex items-center justify-between text-xs mb-3">
                     <span className="font-bold tracking-wider" style={{ color }}>
                       {RARITY_LABEL[card.rarity]}模組
                     </span>
-                    <span className="font-mono text-xs px-1.5 py-0.5 bg-[#0a0e13] border border-slate-700 text-slate-300 group-hover:border-amber-400 group-hover:text-amber-300 transition-colors">
+                    <span
+                      className={`font-mono text-xs px-1.5 py-0.5 bg-[#0a0e13] border transition-colors ${
+                        isFocused
+                          ? 'border-amber-400 text-amber-300'
+                          : 'border-slate-700 text-slate-300'
+                      }`}
+                    >
                       {idx + 1}
                     </span>
                   </div>
@@ -202,7 +289,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                   <div className="flex items-center gap-3.5">
                     <div
                       className="w-14 h-14 bg-[#0b0f14] border flex items-center justify-center shrink-0"
-                      style={{ borderColor: `${color}66` }}
+                      style={{ borderColor: `${color}77` }}
                     >
                       <ModuleSchematicSvg
                         effectKey={card.key}
@@ -244,10 +331,10 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                   <span className="text-slate-400">
                     {card.stackable
                       ? ownedStacks > 0
-                        ? `已裝載 ${ownedStacks} 層 · 可疊加`
-                        : '可疊加模組'
-                      : '單局唯一模組'}
-                    {card.pending ? ' · 數值待補' : ''}
+                        ? `已裝載 ${ownedStacks} 層`
+                        : '可疊加'
+                      : '單局唯一'}
+                    {card.pending ? ' · 待補' : ''}
                   </span>
                   <div className="flex items-center gap-2">
                     {banishesLeft > 0 && (
@@ -271,7 +358,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                         放逐 ({banishesLeft})
                       </span>
                     )}
-                    <span className="font-semibold text-amber-400 opacity-80 group-hover:opacity-100 transition-opacity">
+                    <span className="font-semibold text-amber-400">
                       裝載 →
                     </span>
                   </div>
@@ -281,19 +368,55 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
           })}
         </div>
 
-        {/* 底部當前作戰數值條 */}
-        <div className="px-5 sm:px-6 py-3 bg-[#0a0e13] border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono tabular-nums text-slate-300">
-          <span className="text-slate-500 font-sans">目前作戰面板：</span>
+        {/* 底部即時「裝載前 → 裝載後」數值變化預覽列 */}
+        <div className="px-5 sm:px-6 py-3 bg-[#0a0e13] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-300">
+          <span className="text-slate-400 font-sans text-[11px]">
+            裝載預覽（{focusedCard?.name ?? '—'}）：
+          </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>結構值 {currentStats.maxHealth}</span>
-            <span>輸出 x{currentStats.damageMult.toFixed(2)}</span>
-            <span>暴擊 {currentStats.critChance}%</span>
-            <span>射速 {currentStats.attackSpeedPct}%</span>
-            <span>鍍層 {currentStats.armor}%</span>
-            <span>機動 x{currentStats.moveSpeedMult.toFixed(2)}</span>
+            <PreviewStat label="結構" before={currentStats.maxHealth} after={previewStats.maxHealth} />
+            <PreviewStat label="輸出" before={currentStats.damageMult} after={previewStats.damageMult} prefix="x" fixed={2} />
+            <PreviewStat label="暴擊" before={currentStats.critChance} after={previewStats.critChance} suffix="%" />
+            <PreviewStat label="射速" before={currentStats.attackSpeedPct} after={previewStats.attackSpeedPct} suffix="%" />
+            <PreviewStat label="鍍層" before={currentStats.armor} after={previewStats.armor} suffix="%" cap={STAT_CAPS.armor} />
+            <PreviewStat label="機動" before={currentStats.moveSpeedMult} after={previewStats.moveSpeedMult} prefix="x" fixed={2} />
+            <PreviewStat label="偵測" before={currentStats.probeLuck} after={previewStats.probeLuck} suffix="%" cap={STAT_CAPS.probeLuck} />
           </div>
         </div>
       </div>
     </div>
   );
 };
+
+function PreviewStat({
+  label,
+  before,
+  after,
+  prefix = '',
+  suffix = '',
+  fixed = 0,
+  cap,
+}: {
+  label: string;
+  before: number;
+  after: number;
+  prefix?: string;
+  suffix?: string;
+  fixed?: number;
+  cap?: number;
+}) {
+  const changed = Math.abs(after - before) > 1e-4;
+  const hitCap = cap !== undefined && after >= cap && changed;
+  const fmt = (v: number) => `${prefix}${fixed > 0 ? v.toFixed(fixed) : v}${suffix}`;
+  return (
+    <span className={changed ? 'text-lime-300 font-bold' : 'text-slate-400'}>
+      {label} {fmt(before)}
+      {changed && (
+        <span className="text-amber-300">
+          {' '}→ {fmt(after)}
+          {hitCap ? ' [上限]' : ''}
+        </span>
+      )}
+    </span>
+  );
+}

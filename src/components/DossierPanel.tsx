@@ -8,7 +8,10 @@ import {
   MILESTONE_CATEGORY_LABEL,
   MILESTONE_CATEGORY_ORDER,
 } from '../game/data/milestones';
+import { generateDailyContracts, getTodayDateKey } from '../game/data/dailyContracts';
+import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP, REGIONS } from '../game/data/regions';
+import { WEAPON_MAP } from '../game/data/weapons';
 import type { MilestoneCategory } from '../game/data/types';
 import { exportProfileJson, type MetaProfile } from '../game/logic/metaStore';
 import { IconCredit, IconDownload, IconTrophy, IconUpload } from './Icons';
@@ -20,6 +23,8 @@ interface DossierPanelProps {
   profile: MetaProfile;
   onClaimMilestone: (milestoneId: string) => void;
   onClaimAllMilestones: () => void;
+  onClaimDailyContract: (contractId: string) => void;
+  onUpdatePrefs: (patch: { screenShakeScale?: number; colorblindMode?: boolean; floatingJoystick?: boolean }) => void;
   onImportProfile: (rawJson: string) => { ok: boolean; reason?: string };
   onResetProfile: () => void;
 }
@@ -71,9 +76,18 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   profile,
   onClaimMilestone,
   onClaimAllMilestones,
+  onClaimDailyContract,
+  onUpdatePrefs,
   onImportProfile,
   onResetProfile,
 }) => {
+  const todayKey = useMemo(() => getTodayDateKey(), []);
+  const dailyContracts = useMemo(() => generateDailyContracts(todayKey), [todayKey]);
+  const weaponMasteryList = useMemo(() => {
+    return Object.entries(profile.weaponMastery ?? {})
+      .map(([weaponId, entry]) => ({ weaponId, ...entry }))
+      .sort((a, b) => b.totalDamage - a.totalDamage);
+  }, [profile.weaponMastery]);
   const [subTab, setSubTab] = useState<DossierSubTab>('milestones');
   const [catFilter, setCatFilter] = useState<MilestoneCategory | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<MilestoneFilter>('all');
@@ -90,20 +104,29 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   );
 
   const filteredMilestones = useMemo(() => {
-    return milestones.filter((m) => {
-      if (catFilter !== 'all' && m.category !== catFilter) return false;
-      if (statusFilter === 'claimable' && !m.claimable) return false;
-      if (statusFilter === 'active' && (m.completed || m.claimed)) return false;
-      if (statusFilter === 'claimed' && !m.claimed) return false;
-      return true;
-    });
+    return milestones
+      .filter((m) => {
+        if (catFilter !== 'all' && m.category !== catFilter) return false;
+        if (statusFilter === 'claimable' && !m.claimable) return false;
+        if (statusFilter === 'active' && (m.completed || m.claimed)) return false;
+        if (statusFilter === 'claimed' && !m.claimed) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.claimable !== b.claimable) return a.claimable ? -1 : 1;
+        if (a.claimed !== b.claimed) return a.claimed ? 1 : -1;
+        const pctA = a.current / Math.max(1, a.target);
+        const pctB = b.current / Math.max(1, b.target);
+        return pctB - pctA;
+      });
   }, [milestones, catFilter, statusFilter]);
 
   const bossCodex = useMemo(() => {
-    const list: { regionName: string; wave: number; bossId: string; name: string; codeName: string; summary: string }[] = [];
+    const list: { regionId: string; regionName: string; wave: number; bossId: string; name: string; codeName: string; summary: string }[] = [];
     for (const r of REGIONS) {
       for (const b of r.bosses) {
         list.push({
+          regionId: r.id,
           regionName: r.name,
           wave: b.wave,
           bossId: b.bossId,
@@ -180,7 +203,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
             type="button"
             data-testid="claim-all-milestones"
             onClick={onClaimAllMilestones}
-            className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs font-mono tabular-nums cursor-pointer transition-colors flex items-center gap-1.5"
+            className="tactical-cut px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs font-mono tabular-nums cursor-pointer transition-colors flex items-center gap-1.5"
           >
             <IconCredit className="w-3.5 h-3.5" />
             <span>一鍵領取全部 ({claimableList.length}) · +{claimableCR.toLocaleString()} CR</span>
@@ -191,6 +214,58 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
       {/* ==================== 子頁籤 A：96 項戰術里程碑 ==================== */}
       {subTab === 'milestones' && (
         <div className="flex flex-col gap-3.5">
+          {/* Section 35：今日戰術懸賞合約（每日確定性刷新） */}
+          <div className="bg-[#0b1118] border border-cyan-800/60 p-3.5 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-cyan-300">今日戰術懸賞合約（{todayKey}）</span>
+              <span className="text-[11px] font-mono text-slate-400">跨日自動刷新</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {dailyContracts.map((dc) => {
+                const isSameDay = profile.dailyContracts?.dateKey === todayKey;
+                const cur = isSameDay ? Math.min(dc.target, profile.dailyContracts.progress[dc.metric] ?? 0) : 0;
+                const claimed = isSameDay && profile.dailyContracts.claimedIds.includes(dc.id);
+                const done = cur >= dc.target;
+                return (
+                  <div
+                    key={dc.id}
+                    className={`p-2.5 border flex flex-col justify-between gap-2 ${
+                      done && !claimed
+                        ? 'bg-[#171d14] border-amber-500/80'
+                        : 'bg-[#0f151f] border-slate-800'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-amber-300">
+                          +{dc.rewardCR} CR{dc.rewardChest ? ` · ${SUPPLY_CHESTS[dc.rewardChest].name}` : ''}
+                        </span>
+                        <span className="text-slate-400">{cur}/{dc.target}</span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-100 mt-0.5">{dc.title}</div>
+                      <div className="text-[11px] text-slate-400">{dc.description}</div>
+                    </div>
+                    {done && !claimed ? (
+                      <button
+                        type="button"
+                        onClick={() => onClaimDailyContract(dc.id)}
+                        className="w-full py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer"
+                      >
+                        領取懸賞獎勵
+                      </button>
+                    ) : claimed ? (
+                      <div className="text-[11px] font-semibold text-lime-400">今日已領取</div>
+                    ) : (
+                      <div className="h-1 bg-slate-900 overflow-hidden">
+                        <div className="h-full bg-cyan-400" style={{ width: `${(cur / Math.max(1, dc.target)) * 100}%` }} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 總進度條 */}
           <div className="bg-[#0b1016] border border-slate-800 p-3.5">
             <div className="flex items-center justify-between text-xs mb-1.5">
@@ -332,19 +407,40 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
               九大區域首領檔案（血量 ≤ 50% 進入狂暴階段）
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-              {bossCodex.map((b, idx) => (
-                <div key={`${b.bossId}-${idx}`} className="bg-[#11151d] border border-red-900/50 p-3.5">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>{b.regionName}</span>
-                    <span className="font-mono text-red-300">第 {b.wave} 尸潮</span>
+              {bossCodex.map((b, idx) => {
+                const defeated =
+                  profile.clearedRegions.includes(b.regionId) ||
+                  (profile.regionBestWave?.[b.regionId] ?? 0) >= b.wave;
+                return (
+                  <div
+                    key={`${b.bossId}-${idx}`}
+                    className={`relative bg-[#11151d] border p-3.5 ${
+                      defeated ? 'border-lime-800/60' : 'border-red-900/50'
+                    }`}
+                  >
+                    <div
+                      className="absolute top-0 left-0 right-0 h-[2px]"
+                      style={{ backgroundColor: defeated ? '#84cc16' : '#dc2626' }}
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>{b.regionName}</span>
+                      <span className="flex items-center gap-1.5 font-mono">
+                        {defeated && (
+                          <span className="px-1 py-0.2 text-[9px] font-sans font-bold bg-lime-950/70 border border-lime-600/60 text-lime-300">
+                            已壓制
+                          </span>
+                        )}
+                        <span className="text-red-300">第 {b.wave} 尸潮</span>
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-slate-100 mt-1">
+                      {b.name}
+                      <span className="font-mono text-[11px] text-slate-500 ml-1.5">{b.codeName}</span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{b.summary}</p>
                   </div>
-                  <div className="text-sm font-bold text-slate-100 mt-1">
-                    {b.name}
-                    <span className="font-mono text-[11px] text-slate-500 ml-1.5">{b.codeName}</span>
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed mt-1.5">{b.summary}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>
@@ -404,6 +500,77 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
               </div>
             </section>
           )}
+
+          {/* Section 34：軍械生涯熟練度戰績榜 */}
+          {weaponMasteryList.length > 0 && (
+            <section className="bg-[#0c1118] border border-slate-800 p-4 flex flex-col gap-2.5">
+              <h3 className="text-sm font-bold text-slate-100">軍械生涯熟練度戰績榜</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {weaponMasteryList.slice(0, 9).map((wm) => {
+                  const def = WEAPON_MAP[wm.weaponId];
+                  if (!def) return null;
+                  return (
+                    <div key={wm.weaponId} className="bg-[#111722] border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-100 truncate">{def.name}</span>
+                      <span className="font-mono tabular-nums text-[11px] text-slate-300 shrink-0 ml-2">
+                        {wm.totalDamage.toLocaleString()} 傷 · {wm.totalKills} 殺
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Section 36 & 37：無障礙、鏡頭震動與觸控偏好設定 */}
+          <section className="bg-[#0c1118] border border-slate-800 p-4 flex flex-col gap-3">
+            <h3 className="text-sm font-bold text-slate-100">無障礙與操控偏好設定</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="bg-[#101620] border border-slate-800 p-3 flex flex-col gap-2">
+                <span className="text-slate-300 font-semibold">鏡頭震動強度</span>
+                <div className="flex gap-1.5">
+                  {[
+                    { label: '關閉', val: 0 },
+                    { label: '50%', val: 0.5 },
+                    { label: '100%', val: 1 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => onUpdatePrefs({ screenShakeScale: opt.val })}
+                      className={`flex-1 py-1 text-[11px] font-mono border cursor-pointer ${
+                        (profile.screenShakeScale ?? 1) === opt.val
+                          ? 'bg-amber-500 border-amber-400 text-slate-950 font-bold'
+                          : 'bg-[#0b1017] border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdatePrefs({ colorblindMode: !profile.colorblindMode })}
+                className="bg-[#101620] hover:bg-[#162030] border border-slate-800 p-3 flex items-center justify-between cursor-pointer"
+              >
+                <span className="text-slate-200 font-semibold">色盲高對比配色</span>
+                <span className={`font-mono font-bold ${profile.colorblindMode ? 'text-sky-400' : 'text-slate-500'}`}>
+                  {profile.colorblindMode ? '開啟' : '關閉'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdatePrefs({ floatingJoystick: !profile.floatingJoystick })}
+                className="bg-[#101620] hover:bg-[#162030] border border-slate-800 p-3 flex items-center justify-between cursor-pointer"
+              >
+                <span className="text-slate-200 font-semibold">行動端動態搖桿</span>
+                <span className={`font-mono font-bold ${profile.floatingJoystick ? 'text-amber-400' : 'text-slate-500'}`}>
+                  {profile.floatingJoystick ? '開啟' : '關閉'}
+                </span>
+              </button>
+            </div>
+          </section>
 
           <section className="bg-[#0c1118] border border-slate-800 p-4 flex flex-col gap-3">
             <div>

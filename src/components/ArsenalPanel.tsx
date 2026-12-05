@@ -17,6 +17,7 @@ import {
   RARITY_COLOR,
   RARITY_LABEL,
   type ArmorSlot,
+  type ElementType,
   type Rarity,
 } from '../game/data/types';
 import { getWeaponLevelStats, WEAPON_MAP, WEAPONS } from '../game/data/weapons';
@@ -45,6 +46,7 @@ interface ArsenalPanelProps {
   onUpgradeArmor: (armorId: string) => void;
   onEquipAccessory: (kind: 'amulet' | 'ring', id: string) => void;
   onUpgradeAccessory: (accessoryId: string) => void;
+  onUpgradeAllGear: () => void;
   onSelectClass: (classId: string) => void;
   onSavePreset: (slotIndex: number) => void;
   onApplyPreset: (slotIndex: number) => void;
@@ -58,6 +60,25 @@ const ARMOR_SLOT_LABEL: Record<ArmorSlot, string> = {
   chest: '胸甲',
   legs: '護腿',
 };
+
+type GearSlotKey = 'helmet' | 'chest' | 'legs' | 'amulet' | 'ring';
+type GearSlotFilter = 'all' | GearSlotKey;
+
+const RARITY_RANK: Record<Rarity, number> = {
+  worn: -1,
+  common: 0,
+  refined: 1,
+  advanced: 2,
+  elite: 3,
+  mythic: 4,
+};
+
+function getRarityRadialWash(rarity: Rarity, color: string): string | undefined {
+  if (rarity === 'advanced' || rarity === 'elite' || rarity === 'mythic') {
+    return `radial-gradient(ellipse 85% 55% at 50% 0%, ${color}24 0%, transparent 72%)`;
+  }
+  return undefined;
+}
 
 function getWeaponUpgradeCost(rarity: Rarity, level: number): number | null {
   if (level >= 11) return null;
@@ -82,6 +103,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
   onUpgradeArmor,
   onEquipAccessory,
   onUpgradeAccessory,
+  onUpgradeAllGear,
   onSelectClass,
   onSavePreset,
   onApplyPreset,
@@ -91,6 +113,8 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<ArsenalSubTab>('weapons');
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
+  const [elementFilter, setElementFilter] = useState<ElementType | 'all'>('all');
+  const [showGrowthCurve, setShowGrowthCurve] = useState(false);
   const ownedWeaponIds = useMemo(
     () => Object.keys(profile.ownedWeapons),
     [profile.ownedWeapons],
@@ -151,6 +175,242 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
   const equippedRing = profile.equippedRingId
     ? ACCESSORY_MAP[profile.equippedRingId]
     : null;
+
+  // v1.9.0 裝備介面：統一護甲與飾品模型、槽位篩選、即時數值差對比與主檢視台
+  const [gearSlotFilter, setGearSlotFilter] = useState<GearSlotFilter>('all');
+  const [gearOnlyUpgradeable, setGearOnlyUpgradeable] = useState(false);
+  const [selectedGearKey, setSelectedGearKey] = useState<string | null>(null);
+
+  const gearItems = useMemo(() => {
+    type GearDelta = { text: string; tone: 'up' | 'down' | 'neutral' };
+    type UnifiedGear = {
+      key: string;
+      category: 'armor' | 'accessory';
+      id: string;
+      slotKey: GearSlotKey;
+      slotLabel: string;
+      name: string;
+      setName?: string;
+      rarity: Rarity;
+      level: number;
+      maxLevel: number;
+      copies: number;
+      equipped: boolean;
+      canUpgrade: boolean;
+      upgradeCR: number | null;
+      reqCopies: number | null;
+      primaryText: string;
+      secondaryText: string;
+      deltaVsEquipped: GearDelta | null;
+      armorSlot?: ArmorSlot;
+      accKind?: 'amulet' | 'ring';
+      armorRow?: (typeof ARMORS)[number]['levels'][number];
+      armorNext?: (typeof ARMORS)[number]['levels'][number] | null;
+      accRow?: (typeof ACCESSORIES)[number]['levels'][number];
+      accNext?: (typeof ACCESSORIES)[number]['levels'][number] | null;
+    };
+
+    const list: UnifiedGear[] = [];
+
+    for (const [aid, d] of Object.entries(profile.ownedArmors)) {
+      const def = ARMOR_MAP[aid];
+      if (!def) continue;
+      const equipped = profile.equippedArmor[def.slot] === aid;
+      const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+      const nextRowA = d.level < def.levels.length ? def.levels[d.level] : null;
+      const canUpgrade =
+        row.upgradeCR !== null &&
+        row.copies !== null &&
+        nextRowA !== null &&
+        profile.credits >= row.upgradeCR &&
+        d.copies >= row.copies;
+
+      let deltaVsEquipped: GearDelta | null = null;
+      if (!equipped) {
+        const eqId = profile.equippedArmor[def.slot];
+        if (!eqId) {
+          deltaVsEquipped = { text: `+${row.maxHealth} 結構`, tone: 'up' };
+        } else {
+          const eqDef = ARMOR_MAP[eqId];
+          const eqData = profile.ownedArmors[eqId];
+          if (eqDef && eqData) {
+            const eqRow = eqDef.levels[Math.min(eqDef.levels.length - 1, eqData.level - 1)];
+            const diffHp = row.maxHealth - eqRow.maxHealth;
+            if (diffHp > 0) {
+              deltaVsEquipped = { text: `+${diffHp} 結構`, tone: 'up' };
+            } else if (diffHp < 0) {
+              deltaVsEquipped = { text: `${diffHp} 結構`, tone: 'down' };
+            } else {
+              deltaVsEquipped = { text: '結構持平', tone: 'neutral' };
+            }
+          }
+        }
+      }
+
+      const secParts: string[] = [];
+      if (row.armor) secParts.push(`+${row.armor}% 鍍層`);
+      if (row.evasion) secParts.push(`+${row.evasion}% 規避`);
+
+      list.push({
+        key: `armor:${aid}`,
+        category: 'armor',
+        id: aid,
+        slotKey: def.slot,
+        slotLabel: ARMOR_SLOT_LABEL[def.slot],
+        name: def.name,
+        setName: def.setName,
+        rarity: def.rarity,
+        level: d.level,
+        maxLevel: def.levels.length,
+        copies: d.copies,
+        equipped,
+        canUpgrade,
+        upgradeCR: row.upgradeCR,
+        reqCopies: row.copies,
+        primaryText: `+${row.maxHealth} 結構`,
+        secondaryText: secParts.join(' · '),
+        deltaVsEquipped,
+        armorSlot: def.slot,
+        armorRow: row,
+        armorNext: nextRowA,
+      });
+    }
+
+    for (const [id, d] of Object.entries(profile.ownedAccessories)) {
+      const def = ACCESSORY_MAP[id];
+      if (!def) continue;
+      const equipped =
+        def.kind === 'amulet'
+          ? profile.equippedAmuletId === id
+          : profile.equippedRingId === id;
+      const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+      const nextRowAcc = d.level < def.levels.length ? def.levels[d.level] : null;
+      const canUpgrade =
+        row.upgradeCR !== null &&
+        row.copies !== null &&
+        nextRowAcc !== null &&
+        profile.credits >= row.upgradeCR &&
+        d.copies >= row.copies;
+
+      let deltaVsEquipped: GearDelta | null = null;
+      if (!equipped) {
+        const eqId = def.kind === 'amulet' ? profile.equippedAmuletId : profile.equippedRingId;
+        if (!eqId) {
+          deltaVsEquipped = { text: `+${row.damagePct}% 輸出`, tone: 'up' };
+        } else {
+          const eqDef = ACCESSORY_MAP[eqId];
+          const eqData = profile.ownedAccessories[eqId];
+          if (eqDef && eqData) {
+            const eqRow = eqDef.levels[Math.min(eqDef.levels.length - 1, eqData.level - 1)];
+            const diffDmg = row.damagePct - eqRow.damagePct;
+            if (diffDmg > 0) {
+              deltaVsEquipped = { text: `+${diffDmg}% 輸出`, tone: 'up' };
+            } else if (diffDmg < 0) {
+              deltaVsEquipped = { text: `${diffDmg}% 輸出`, tone: 'down' };
+            } else {
+              deltaVsEquipped = { text: '輸出持平', tone: 'neutral' };
+            }
+          }
+        }
+      }
+
+      const secParts: string[] = [];
+      if (row.critChance) secParts.push(`+${row.critChance}% 暴擊`);
+      if (row.attackSpeedPct) secParts.push(`+${row.attackSpeedPct}% 射速`);
+      if (row.lifesteal) secParts.push(`+${row.lifesteal}% 汲取`);
+      if (row.healthRegen) secParts.push(`+${row.healthRegen} 自癒`);
+      if (row.moveSpeed) secParts.push(`+${row.moveSpeed}% 機動`);
+
+      list.push({
+        key: `acc:${id}`,
+        category: 'accessory',
+        id,
+        slotKey: def.kind,
+        slotLabel: def.kind === 'amulet' ? '護符' : '戒指',
+        name: def.name,
+        rarity: def.rarity,
+        level: d.level,
+        maxLevel: def.levels.length,
+        copies: d.copies,
+        equipped,
+        canUpgrade,
+        upgradeCR: row.upgradeCR,
+        reqCopies: row.copies,
+        primaryText: `+${row.damagePct}% 輸出`,
+        secondaryText: secParts.join(' · '),
+        deltaVsEquipped,
+        accKind: def.kind,
+        accRow: row,
+        accNext: nextRowAcc,
+      });
+    }
+
+    list.sort((a, b) => {
+      if (a.equipped !== b.equipped) return a.equipped ? -1 : 1;
+      if (a.canUpgrade !== b.canUpgrade) return a.canUpgrade ? -1 : 1;
+      const rDiff = RARITY_RANK[b.rarity] - RARITY_RANK[a.rarity];
+      if (rDiff !== 0) return rDiff;
+      return b.level - a.level;
+    });
+
+    return list;
+  }, [profile]);
+
+  const upgradeableGearCount = useMemo(
+    () => gearItems.filter((g) => g.canUpgrade).length,
+    [gearItems],
+  );
+
+  const filteredGearItems = useMemo(
+    () =>
+      gearItems.filter((g) => {
+        if (gearSlotFilter !== 'all' && g.slotKey !== gearSlotFilter) return false;
+        if (gearOnlyUpgradeable && !g.canUpgrade) return false;
+        return true;
+      }),
+    [gearItems, gearSlotFilter, gearOnlyUpgradeable],
+  );
+
+  const activeGearItem = useMemo(() => {
+    if (selectedGearKey) {
+      const found = gearItems.find((g) => g.key === selectedGearKey);
+      if (found) return found;
+    }
+    return filteredGearItems[0] ?? gearItems[0] ?? null;
+  }, [gearItems, filteredGearItems, selectedGearKey]);
+
+  const equippedGearCount =
+    (equippedHelmet ? 1 : 0) +
+    (equippedChest ? 1 : 0) +
+    (equippedLegs ? 1 : 0) +
+    (equippedAmulet ? 1 : 0) +
+    (equippedRing ? 1 : 0);
+
+  const focusGearSlot = (slot: GearSlotKey) => {
+    setSubTab('gear');
+    setGearSlotFilter(slot);
+    setGearOnlyUpgradeable(false);
+    const equippedKey =
+      slot === 'helmet' && profile.equippedArmor.helmet
+        ? `armor:${profile.equippedArmor.helmet}`
+        : slot === 'chest' && profile.equippedArmor.chest
+          ? `armor:${profile.equippedArmor.chest}`
+          : slot === 'legs' && profile.equippedArmor.legs
+            ? `armor:${profile.equippedArmor.legs}`
+            : slot === 'amulet' && profile.equippedAmuletId
+              ? `acc:${profile.equippedAmuletId}`
+              : slot === 'ring' && profile.equippedRingId
+                ? `acc:${profile.equippedRingId}`
+                : null;
+    if (equippedKey) {
+      setSelectedGearKey(equippedKey);
+      return;
+    }
+    const firstInSlot = gearItems.find((g) => g.slotKey === slot);
+    if (firstInSlot) {
+      setSelectedGearKey(firstInSlot.key);
+    }
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -390,89 +650,242 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
           </div>
         </div>
 
-        {/* 防具與飾品 5 格穿戴總覽 */}
+        {/* 防具與飾品：純向量戰術裝備人偶總覽 (v1.9.0) */}
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-200">
-              防具與飾品配置
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-200">
+                戰術裝備人偶
+              </span>
+              <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                {equippedGearCount}/5 已裝
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => setSubTab('gear')}
+              onClick={() => {
+                setSubTab('gear');
+                setGearSlotFilter('all');
+              }}
               className="text-[11px] text-amber-400 hover:text-amber-300 cursor-pointer"
             >
-              管理配置
+              檢視全部
             </button>
           </div>
-          <div className="grid grid-cols-5 gap-1.5">
-            {(
-              [
-                {
-                  key: 'helmet',
-                  label: '頭盔',
-                  item: equippedHelmet,
-                  render: (c: string) => (
-                    <ArmorSchematicSvg slot="helmet" color={c} className="w-6 h-6" />
-                  ),
-                },
-                {
-                  key: 'chest',
-                  label: '胸甲',
-                  item: equippedChest,
-                  render: (c: string) => (
-                    <ArmorSchematicSvg slot="chest" color={c} className="w-6 h-6" />
-                  ),
-                },
-                {
-                  key: 'legs',
-                  label: '護腿',
-                  item: equippedLegs,
-                  render: (c: string) => (
-                    <ArmorSchematicSvg slot="legs" color={c} className="w-6 h-6" />
-                  ),
-                },
-                {
-                  key: 'amulet',
-                  label: '護符',
-                  item: equippedAmulet,
-                  render: (c: string) => (
-                    <AccessorySchematicSvg kind="amulet" color={c} className="w-6 h-6" />
-                  ),
-                },
-                {
-                  key: 'ring',
-                  label: '戒指',
-                  item: equippedRing,
-                  render: (c: string) => (
-                    <AccessorySchematicSvg kind="ring" color={c} className="w-6 h-6" />
-                  ),
-                },
-              ] as const
-            ).map((slotObj) => {
-              const color = slotObj.item
-                ? RARITY_COLOR[slotObj.item.rarity]
-                : '#475569';
-              return (
-                <button
-                  key={slotObj.key}
-                  type="button"
-                  onClick={() => setSubTab('gear')}
-                  title={slotObj.item ? slotObj.item.name : `${slotObj.label}（未裝備）`}
-                  className="relative py-2 px-1 bg-[#121821] hover:bg-[#192230] border border-slate-800 flex flex-col items-center gap-1 cursor-pointer transition-colors"
-                >
-                  {slotObj.item && (
-                    <div
-                      className="absolute top-0 left-0 right-0 h-[2px]"
-                      style={{ backgroundColor: color }}
+
+          <div className="relative bg-[#0c1016] border border-slate-800/90 p-2.5 grid grid-cols-12 gap-2 items-center">
+            {/* 左欄：頭盔 / 胸甲 / 護腿 */}
+            <div className="col-span-4 flex flex-col gap-1.5">
+              {(
+                [
+                  {
+                    key: 'helmet' as const,
+                    label: '頭盔',
+                    item: equippedHelmet,
+                    level: profile.equippedArmor.helmet
+                      ? profile.ownedArmors[profile.equippedArmor.helmet]?.level
+                      : undefined,
+                  },
+                  {
+                    key: 'chest' as const,
+                    label: '胸甲',
+                    item: equippedChest,
+                    level: profile.equippedArmor.chest
+                      ? profile.ownedArmors[profile.equippedArmor.chest]?.level
+                      : undefined,
+                  },
+                  {
+                    key: 'legs' as const,
+                    label: '護腿',
+                    item: equippedLegs,
+                    level: profile.equippedArmor.legs
+                      ? profile.ownedArmors[profile.equippedArmor.legs]?.level
+                      : undefined,
+                  },
+                ]
+              ).map((slotObj) => {
+                const color = slotObj.item
+                  ? RARITY_COLOR[slotObj.item.rarity]
+                  : '#475569';
+                const isFocused = subTab === 'gear' && gearSlotFilter === slotObj.key;
+                return (
+                  <button
+                    key={slotObj.key}
+                    type="button"
+                    onClick={() => focusGearSlot(slotObj.key)}
+                    title={slotObj.item ? `${slotObj.item.name} (Lv.${slotObj.level ?? 1})` : `${slotObj.label}（未裝備）`}
+                    className={`relative px-1.5 py-1.5 bg-[#121821] hover:bg-[#192230] border text-left flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      isFocused ? 'border-amber-500/90' : 'border-slate-800'
+                    }`}
+                  >
+                    {slotObj.item && (
+                      <div
+                        className="absolute top-0 bottom-0 left-0 w-[2px]"
+                        style={{ backgroundColor: color }}
+                      />
+                    )}
+                    <ArmorSchematicSvg slot={slotObj.key} color={color} className="w-5 h-5 shrink-0" />
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-[10px] text-slate-300 truncate">{slotObj.label}</div>
+                      <div className="text-[9px] font-mono tabular-nums text-slate-500 truncate">
+                        {slotObj.level ? `Lv.${slotObj.level}` : '空槽'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 中央：純向量戰術人形裝甲輪廓 */}
+            <div className="col-span-4 flex items-center justify-center">
+              {(() => {
+                const cHead = equippedHelmet ? RARITY_COLOR[equippedHelmet.rarity] : '#334155';
+                const cChest = equippedChest ? RARITY_COLOR[equippedChest.rarity] : '#334155';
+                const cLegs = equippedLegs ? RARITY_COLOR[equippedLegs.rarity] : '#334155';
+                const cAmulet = equippedAmulet ? RARITY_COLOR[equippedAmulet.rarity] : '#334155';
+                const cRing = equippedRing ? RARITY_COLOR[equippedRing.rarity] : '#334155';
+                return (
+                  <svg
+                    viewBox="0 0 100 148"
+                    className="w-full max-w-[92px] h-[132px]"
+                    fill="none"
+                    aria-label="戰術裝備人偶輪廓"
+                  >
+                    {/* 連接導線 */}
+                    <line x1="2" y1="22" x2="34" y2="22" stroke={cHead} strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
+                    <line x1="2" y1="68" x2="26" y2="68" stroke={cChest} strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
+                    <line x1="2" y1="118" x2="34" y2="118" stroke={cLegs} strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
+                    <line x1="66" y1="54" x2="98" y2="54" stroke={cAmulet} strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
+                    <line x1="76" y1="92" x2="98" y2="92" stroke={cRing} strokeWidth="1" strokeDasharray="2 2" opacity="0.7" />
+
+                    {/* 頭盔 */}
+                    <path
+                      d="M38 14 L50 8 L62 14 L63 29 L50 34 L37 29 Z"
+                      fill={`${cHead}1f`}
+                      stroke={cHead}
+                      strokeWidth="1.6"
                     />
-                  )}
-                  {slotObj.render(color)}
-                  <span className="text-[10px] text-slate-400 truncate max-w-full">
-                    {slotObj.label}
-                  </span>
-                </button>
-              );
-            })}
+                    <path d="M41 21 H59" stroke={cHead} strokeWidth="1.8" opacity="0.9" />
+
+                    {/* 胸甲與雙肩 */}
+                    <path
+                      d="M32 40 L50 36 L68 40 L74 58 L67 84 L50 90 L33 84 L26 58 Z"
+                      fill={`${cChest}1c`}
+                      stroke={cChest}
+                      strokeWidth="1.6"
+                    />
+                    <path d="M37 48 L50 53 L63 48" stroke={cChest} strokeWidth="1.2" opacity="0.8" />
+                    <path d="M26 58 L20 82 L26 86 L31 68" stroke={cChest} strokeWidth="1.2" opacity="0.6" />
+                    <path d="M74 58 L80 82 L74 86 L69 68" stroke={cChest} strokeWidth="1.2" opacity="0.6" />
+
+                    {/* 核心護符節點 */}
+                    <polygon
+                      points="50,55 57,63 50,71 43,63"
+                      fill={`${cAmulet}33`}
+                      stroke={cAmulet}
+                      strokeWidth="1.6"
+                    />
+                    <circle cx="50" cy="63" r="2" fill={cAmulet} />
+
+                    {/* 戒指節點（右腕） */}
+                    <circle
+                      cx="76"
+                      cy="90"
+                      r="5.5"
+                      fill={`${cRing}2a`}
+                      stroke={cRing}
+                      strokeWidth="1.6"
+                    />
+                    <circle cx="76" cy="90" r="1.8" fill={cRing} />
+
+                    {/* 護腿 */}
+                    <path
+                      d="M35 92 L48 94 L46 138 L36 138 Z"
+                      fill={`${cLegs}1c`}
+                      stroke={cLegs}
+                      strokeWidth="1.5"
+                    />
+                    <path
+                      d="M65 92 L52 94 L54 138 L64 138 Z"
+                      fill={`${cLegs}1c`}
+                      stroke={cLegs}
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                );
+              })()}
+            </div>
+
+            {/* 右欄：護符 / 戒指 + 可升提示 */}
+            <div className="col-span-4 flex flex-col gap-1.5">
+              {(
+                [
+                  {
+                    key: 'amulet' as const,
+                    label: '護符',
+                    item: equippedAmulet,
+                    level: profile.equippedAmuletId
+                      ? profile.ownedAccessories[profile.equippedAmuletId]?.level
+                      : undefined,
+                  },
+                  {
+                    key: 'ring' as const,
+                    label: '戒指',
+                    item: equippedRing,
+                    level: profile.equippedRingId
+                      ? profile.ownedAccessories[profile.equippedRingId]?.level
+                      : undefined,
+                  },
+                ]
+              ).map((slotObj) => {
+                const color = slotObj.item
+                  ? RARITY_COLOR[slotObj.item.rarity]
+                  : '#475569';
+                const isFocused = subTab === 'gear' && gearSlotFilter === slotObj.key;
+                return (
+                  <button
+                    key={slotObj.key}
+                    type="button"
+                    onClick={() => focusGearSlot(slotObj.key)}
+                    title={slotObj.item ? `${slotObj.item.name} (Lv.${slotObj.level ?? 1})` : `${slotObj.label}（未裝備）`}
+                    className={`relative px-1.5 py-1.5 bg-[#121821] hover:bg-[#192230] border text-left flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      isFocused ? 'border-amber-500/90' : 'border-slate-800'
+                    }`}
+                  >
+                    {slotObj.item && (
+                      <div
+                        className="absolute top-0 bottom-0 right-0 w-[2px]"
+                        style={{ backgroundColor: color }}
+                      />
+                    )}
+                    <AccessorySchematicSvg kind={slotObj.key} color={color} className="w-5 h-5 shrink-0" />
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-[10px] text-slate-300 truncate">{slotObj.label}</div>
+                      <div className="text-[9px] font-mono tabular-nums text-slate-500 truncate">
+                        {slotObj.level ? `Lv.${slotObj.level}` : '空槽'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              {/* 可強化摘要徽章 */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSubTab('gear');
+                  setGearSlotFilter('all');
+                  if (upgradeableGearCount > 0) setGearOnlyUpgradeable(true);
+                }}
+                className={`px-1.5 py-1.5 border text-[10px] font-mono tabular-nums text-center cursor-pointer transition-colors ${
+                  upgradeableGearCount > 0
+                    ? 'bg-lime-950/50 border-lime-500/60 text-lime-300 hover:bg-lime-900/50'
+                    : 'bg-[#121821] border-slate-800 text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                {upgradeableGearCount > 0 ? `可強化 ${upgradeableGearCount} 件` : '全裝已就緒'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -698,6 +1111,50 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {/* Section 33：Lv.1 -> Lv.11 完整成長曲線折疊預覽 */}
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <button
+                        type="button"
+                        onClick={() => setShowGrowthCurve((v) => !v)}
+                        className="text-[11px] font-semibold text-sky-300 hover:text-sky-200 cursor-pointer"
+                      >
+                        {showGrowthCurve ? '收合 Lv.1–11 完整成長曲線 ▲' : '檢視 Lv.1–11 完整成長曲線與費用 ▼'}
+                      </button>
+                      {showGrowthCurve && (
+                        <div className="mt-2 overflow-x-auto bg-[#090d13] border border-slate-800 p-2">
+                          <table className="w-full text-left text-[10px] font-mono tabular-nums">
+                            <thead>
+                              <tr className="text-slate-400 border-b border-slate-800">
+                                <th className="py-1 pr-2">等級</th>
+                                <th className="py-1 pr-2">傷害</th>
+                                <th className="py-1 pr-2">攻速</th>
+                                <th className="py-1 pr-2">擊退</th>
+                                <th className="py-1">升下級費用</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedWeaponDef.levels.map((lvRow) => {
+                                const costNext = getWeaponUpgradeCost(selectedWeaponDef.rarity, lvRow.level);
+                                const isCur = lvRow.level === selectedWeaponData.level;
+                                return (
+                                  <tr
+                                    key={lvRow.level}
+                                    className={`border-b border-slate-800/50 ${isCur ? 'text-amber-300 font-bold bg-amber-950/20' : 'text-slate-300'}`}
+                                  >
+                                    <td className="py-1 pr-2">Lv.{lvRow.level}</td>
+                                    <td className="py-1 pr-2">{lvRow.damage}</td>
+                                    <td className="py-1 pr-2">{lvRow.cooldown === null ? '〔待補〕' : `${lvRow.cooldown}s`}</td>
+                                    <td className="py-1 pr-2">{lvRow.knockback}</td>
+                                    <td className="py-1">{costNext === null ? '滿級' : `${costNext.toLocaleString()} CR`}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -726,9 +1183,31 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   ))}
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-1 mb-2.5">
+                {(['all', 'heat', 'wind', 'cryo', 'aqua', 'geo', 'terra', 'arc', 'steel', 'null', 'toxin'] as const).map((ef) => (
+                  <button
+                    key={ef}
+                    type="button"
+                    onClick={() => setElementFilter(ef)}
+                    className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${
+                      elementFilter === ef
+                        ? 'bg-sky-500 border-sky-400 text-slate-950 font-bold'
+                        : 'bg-[#0e131b] border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {ef === 'all' ? '全元素' : `${ELEMENT_LABEL[ef]}屬`}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
                 {ownedWeaponIds
-                  .filter((wid) => rarityFilter === 'all' || WEAPON_MAP[wid]?.rarity === rarityFilter)
+                  .filter((wid) => {
+                    const w = WEAPON_MAP[wid];
+                    if (!w) return false;
+                    if (rarityFilter !== 'all' && w.rarity !== rarityFilter) return false;
+                    if (elementFilter !== 'all' && w.element !== elementFilter) return false;
+                    return true;
+                  })
                   .map((wid) => {
                   const def = WEAPON_MAP[wid];
                   const data = profile.ownedWeapons[wid];
@@ -757,6 +1236,9 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                         className="absolute top-0 left-0 right-0 h-[2px]"
                         style={{ backgroundColor: rColor }}
                       />
+                      {equipped && (
+                        <div className="absolute top-0 bottom-0 left-0 w-[3px] bg-amber-400" />
+                      )}
                       <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
                         <WeaponSchematicSvg
                           archetype={def.archetype}
@@ -805,248 +1287,448 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
           </div>
         )}
 
-        {/* ==================== 子頁籤 B：護甲與飾品 ==================== */}
+        {/* ==================== 子頁籤 B：護甲與飾品（v1.9.0 主檢視台 + 精簡 3 欄格） ==================== */}
         {subTab === 'gear' && (
-          <div className="flex flex-col gap-5">
-            {/* 護甲區塊 */}
-            <section>
-              <div className="flex items-baseline justify-between mb-2.5">
-                <h3 className="text-sm font-bold text-slate-100">戰術護甲（頭盔 / 胸甲 / 護腿）</h3>
-                <span className="text-xs text-slate-400">
-                  已持有 {Object.keys(profile.ownedArmors).length} 件
-                </span>
-              </div>
-
-              {Object.keys(profile.ownedArmors).length === 0 ? (
-                <div className="bg-[#10151d] border border-slate-800 p-5 flex items-center justify-between gap-4">
-                  <p className="text-xs text-slate-400">
-                    尚未持有任何護甲，開啟補給箱即可取得防具組件。
+          <div className="flex flex-col gap-4">
+            {gearItems.length === 0 ? (
+              <div className="bg-[#10151d] border border-slate-800 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-slate-100">尚未持有任何防具或飾品</div>
+                  <p className="text-xs text-slate-400 mt-1">
+                    開啟補給箱可隨機回收各階頭盔、胸甲、護腿、核心護符與作戰戒指。
                   </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onGoToChests}
+                  className="tactical-cut px-4 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                >
+                  前往補給箱
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* 頂部主檢視台（對齊武器檢視台美學） */}
+                {activeGearItem && (() => {
+                  const rColor = RARITY_COLOR[activeGearItem.rarity];
+                  const radialWash = getRarityRadialWash(activeGearItem.rarity, rColor);
+                  const copiesPct =
+                    activeGearItem.reqCopies && activeGearItem.reqCopies > 0
+                      ? Math.min(100, Math.round((activeGearItem.copies / activeGearItem.reqCopies) * 100))
+                      : 100;
+                  const copiesReady =
+                    activeGearItem.reqCopies !== null && activeGearItem.copies >= activeGearItem.reqCopies;
+                  const crReady =
+                    activeGearItem.upgradeCR !== null && profile.credits >= activeGearItem.upgradeCR;
+
+                  return (
+                    <div
+                      className="relative bg-[#101620] border border-slate-800 p-4 sm:p-5 overflow-hidden"
+                      style={radialWash ? { backgroundImage: radialWash } : undefined}
+                    >
+                      <CornerBrackets color={rColor} />
+                      <div
+                        className="absolute top-0 left-0 right-0 h-[2px]"
+                        style={{ backgroundColor: rColor }}
+                      />
+
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                        {/* 左：向量藍圖展示框 + 等級刻度條 */}
+                        <div className="md:col-span-4 flex flex-col items-center justify-center bg-[#0c1016] border border-slate-800 p-4">
+                          {activeGearItem.category === 'armor' && activeGearItem.armorSlot ? (
+                            <ArmorSchematicSvg
+                              slot={activeGearItem.armorSlot}
+                              color={rColor}
+                              className="w-20 h-20"
+                            />
+                          ) : (
+                            <AccessorySchematicSvg
+                              kind={activeGearItem.accKind ?? 'amulet'}
+                              color={rColor}
+                              className="w-20 h-20"
+                            />
+                          )}
+                          <div className="mt-3 w-full">
+                            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums mb-1.5">
+                              <span style={{ color: rColor }} className="font-bold">
+                                {RARITY_LABEL[activeGearItem.rarity]}
+                              </span>
+                              <span className="text-slate-300">
+                                Lv.{activeGearItem.level} / {activeGearItem.maxLevel}
+                              </span>
+                            </div>
+                            <div
+                              className="grid gap-1"
+                              style={{
+                                gridTemplateColumns: `repeat(${activeGearItem.maxLevel}, minmax(0, 1fr))`,
+                              }}
+                            >
+                              {Array.from({ length: activeGearItem.maxLevel }).map((_, idx) => (
+                                <div
+                                  key={idx}
+                                  className="h-1.5"
+                                  style={{
+                                    backgroundColor:
+                                      idx < activeGearItem.level ? rColor : '#1e293b',
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 右：名稱、前後級數值對比、份數進度條與主操作 */}
+                        <div className="md:col-span-8 flex flex-col gap-3">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-lg font-bold text-slate-100">
+                                {activeGearItem.name}
+                              </h3>
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-800/90 text-slate-300 border border-slate-700/80">
+                                {activeGearItem.slotLabel}
+                              </span>
+                              {activeGearItem.equipped && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/50">
+                                  目前穿戴中
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                              {activeGearItem.setName && (
+                                <span>{activeGearItem.setName}</span>
+                              )}
+                              {activeGearItem.deltaVsEquipped && (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[11px] font-mono tabular-nums border ${
+                                    activeGearItem.deltaVsEquipped.tone === 'up'
+                                      ? 'bg-lime-950/60 border-lime-500/50 text-lime-300'
+                                      : activeGearItem.deltaVsEquipped.tone === 'down'
+                                        ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                                  }`}
+                                >
+                                  對比已裝：{activeGearItem.deltaVsEquipped.text}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 前後級數值對比矩陣 */}
+                          {activeGearItem.category === 'armor' && activeGearItem.armorRow ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-[#0c1016] border border-slate-800/90 p-3">
+                              <DeltaMetric
+                                label="結構值"
+                                current={`+${activeGearItem.armorRow.maxHealth}`}
+                                next={
+                                  activeGearItem.armorNext &&
+                                  activeGearItem.armorNext.maxHealth !== activeGearItem.armorRow.maxHealth
+                                    ? `+${activeGearItem.armorNext.maxHealth}`
+                                    : undefined
+                                }
+                              />
+                              <DeltaMetric
+                                label="鍍層減傷"
+                                current={activeGearItem.armorRow.armor ? `+${activeGearItem.armorRow.armor}%` : '—'}
+                                next={
+                                  activeGearItem.armorNext?.armor &&
+                                  activeGearItem.armorNext.armor !== activeGearItem.armorRow.armor
+                                    ? `+${activeGearItem.armorNext.armor}%`
+                                    : undefined
+                                }
+                              />
+                              <DeltaMetric
+                                label="規避率"
+                                current={activeGearItem.armorRow.evasion ? `+${activeGearItem.armorRow.evasion}%` : '—'}
+                                next={
+                                  activeGearItem.armorNext?.evasion &&
+                                  activeGearItem.armorNext.evasion !== activeGearItem.armorRow.evasion
+                                    ? `+${activeGearItem.armorNext.evasion}%`
+                                    : undefined
+                                }
+                              />
+                            </div>
+                          ) : activeGearItem.accRow ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0c1016] border border-slate-800/90 p-3">
+                              <DeltaMetric
+                                label="輸出加成"
+                                current={`+${activeGearItem.accRow.damagePct}%`}
+                                next={
+                                  activeGearItem.accNext &&
+                                  activeGearItem.accNext.damagePct !== activeGearItem.accRow.damagePct
+                                    ? `+${activeGearItem.accNext.damagePct}%`
+                                    : undefined
+                                }
+                              />
+                              <DeltaMetric
+                                label="暴擊率"
+                                current={activeGearItem.accRow.critChance ? `+${activeGearItem.accRow.critChance}%` : '—'}
+                                next={
+                                  activeGearItem.accNext?.critChance &&
+                                  activeGearItem.accNext.critChance !== activeGearItem.accRow.critChance
+                                    ? `+${activeGearItem.accNext.critChance}%`
+                                    : undefined
+                                }
+                              />
+                              <DeltaMetric
+                                label="射速"
+                                current={activeGearItem.accRow.attackSpeedPct ? `+${activeGearItem.accRow.attackSpeedPct}%` : '—'}
+                                next={
+                                  activeGearItem.accNext?.attackSpeedPct &&
+                                  activeGearItem.accNext.attackSpeedPct !== activeGearItem.accRow.attackSpeedPct
+                                    ? `+${activeGearItem.accNext.attackSpeedPct}%`
+                                    : undefined
+                                }
+                              />
+                              <DeltaMetric
+                                label="生命汲取"
+                                current={activeGearItem.accRow.lifesteal ? `+${activeGearItem.accRow.lifesteal}%` : '—'}
+                                next={
+                                  activeGearItem.accNext?.lifesteal &&
+                                  activeGearItem.accNext.lifesteal !== activeGearItem.accRow.lifesteal
+                                    ? `+${activeGearItem.accNext.lifesteal}%`
+                                    : undefined
+                                }
+                              />
+                            </div>
+                          ) : null}
+
+                          {/* 副本份數進度條與強化費用 */}
+                          <div className="bg-[#0c1016] border border-slate-800/80 px-3 py-2">
+                            {activeGearItem.upgradeCR !== null && activeGearItem.reqCopies !== null ? (
+                              <div className="flex flex-col gap-1.5">
+                                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                                  <span className={copiesReady ? 'text-lime-400 font-semibold' : 'text-slate-300'}>
+                                    強化份數：{activeGearItem.copies} / {activeGearItem.reqCopies}
+                                  </span>
+                                  <span className={crReady ? 'text-amber-300' : 'text-rose-400'}>
+                                    費用：{activeGearItem.upgradeCR} CR
+                                  </span>
+                                </div>
+                                <div className="h-1.5 bg-slate-800 overflow-hidden">
+                                  <div
+                                    className="h-full transition-all duration-300"
+                                    style={{
+                                      width: `${copiesPct}%`,
+                                      backgroundColor: copiesReady ? '#84cc16' : rColor,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] font-mono text-amber-300">
+                                已達最高強化階級 Lv.{activeGearItem.maxLevel}（持有副本 {activeGearItem.copies}）
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 主操作列：穿戴/卸下 + 單件強化 + 一鍵強化 */}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (activeGearItem.category === 'armor' && activeGearItem.armorSlot) {
+                                  onEquipArmor(activeGearItem.armorSlot, activeGearItem.id);
+                                } else if (activeGearItem.accKind) {
+                                  onEquipAccessory(activeGearItem.accKind, activeGearItem.id);
+                                }
+                              }}
+                              className={`tactical-cut flex-1 min-w-[120px] py-2 px-4 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                                activeGearItem.equipped
+                                  ? 'bg-[#1f2937] hover:bg-[#2a374a] border border-slate-600 text-slate-100'
+                                  : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
+                              }`}
+                            >
+                              {activeGearItem.equipped
+                                ? '卸下此裝備'
+                                : activeGearItem.category === 'armor'
+                                  ? '立即穿戴'
+                                  : '立即裝備'}
+                            </button>
+
+                            {activeGearItem.upgradeCR !== null && activeGearItem.reqCopies !== null && (
+                              <button
+                                type="button"
+                                disabled={!activeGearItem.canUpgrade}
+                                onClick={() => {
+                                  if (activeGearItem.category === 'armor') {
+                                    onUpgradeArmor(activeGearItem.id);
+                                  } else {
+                                    onUpgradeAccessory(activeGearItem.id);
+                                  }
+                                }}
+                                className="py-2 px-4 bg-lime-600 hover:bg-lime-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                              >
+                                強化至 Lv.{activeGearItem.level + 1}
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              data-testid="upgrade-all-gear-btn"
+                              disabled={upgradeableGearCount === 0}
+                              onClick={onUpgradeAllGear}
+                              className="py-2 px-3 bg-[#152019] hover:bg-[#1d2e22] disabled:bg-[#111720] disabled:text-slate-600 border border-lime-700/60 disabled:border-slate-800 text-lime-300 font-semibold text-xs cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                            >
+                              一鍵強化全部 ({upgradeableGearCount})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 槽位篩選列 + 僅看可強化 */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'all' as const, label: '全部裝備' },
+                        { id: 'helmet' as const, label: '頭盔' },
+                        { id: 'chest' as const, label: '胸甲' },
+                        { id: 'legs' as const, label: '護腿' },
+                        { id: 'amulet' as const, label: '護符' },
+                        { id: 'ring' as const, label: '戒指' },
+                      ]
+                    ).map((chip) => {
+                      const count =
+                        chip.id === 'all'
+                          ? gearItems.length
+                          : gearItems.filter((g) => g.slotKey === chip.id).length;
+                      const active = gearSlotFilter === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => setGearSlotFilter(chip.id)}
+                          className={`px-2.5 py-1 text-xs border cursor-pointer transition-colors font-mono tabular-nums ${
+                            active
+                              ? 'bg-amber-600/20 border-amber-500 text-amber-300 font-semibold'
+                              : 'bg-[#101620] border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                          }`}
+                        >
+                          <span className="font-sans">{chip.label}</span> ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <button
                     type="button"
-                    onClick={onGoToChests}
-                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+                    onClick={() => setGearOnlyUpgradeable((v) => !v)}
+                    className={`px-2.5 py-1 text-xs border cursor-pointer transition-colors ${
+                      gearOnlyUpgradeable
+                        ? 'bg-lime-600/20 border-lime-500 text-lime-300 font-semibold'
+                        : 'bg-[#101620] border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    前往補給箱
+                    僅看可強化 ({upgradeableGearCount})
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {Object.entries(profile.ownedArmors).map(([aid, d]) => {
-                    const def = ARMORS.find((a) => a.id === aid);
-                    if (!def) return null;
-                    const equipped = profile.equippedArmor[def.slot] === aid;
-                    const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
-                    const nextRowA = d.level < def.levels.length ? def.levels[d.level] : null;
-                    const canUpgrade =
-                      row.upgradeCR !== null &&
-                      row.copies !== null &&
-                      nextRowA !== null &&
-                      profile.credits >= row.upgradeCR &&
-                      d.copies >= row.copies;
-                    const rColor = RARITY_COLOR[def.rarity];
 
-                    return (
-                      <div
-                        key={aid}
-                        className={`relative p-3.5 border flex flex-col gap-3 ${
-                          equipped
-                            ? 'bg-[#17202c] border-amber-500/80'
-                            : 'bg-[#111720] border-slate-800'
-                        }`}
-                      >
-                        <div
-                          className="absolute top-0 left-0 right-0 h-[2px]"
-                          style={{ backgroundColor: rColor }}
-                        />
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
-                              <ArmorSchematicSvg slot={def.slot} color={rColor} className="w-8 h-8" />
+                {/* 精簡 3 欄裝備格（單擊切換主檢視台，附即時數值差） */}
+                {filteredGearItems.length === 0 ? (
+                  <div className="bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
+                    目前篩選條件下沒有符合的裝備，可切換槽位或取消「僅看可強化」。
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                    {filteredGearItems.map((item) => {
+                      const rColor = RARITY_COLOR[item.rarity];
+                      const isSelected = activeGearItem?.key === item.key;
+                      const radialWash = getRarityRadialWash(item.rarity, rColor);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => setSelectedGearKey(item.key)}
+                          style={radialWash ? { backgroundImage: radialWash } : undefined}
+                          className={`relative p-3 border text-left flex flex-col gap-2 cursor-pointer transition-colors overflow-hidden ${
+                            isSelected
+                              ? 'bg-[#182230] border-amber-400/90'
+                              : item.equipped
+                                ? 'bg-[#141d28] border-amber-600/50 hover:border-amber-500/80'
+                                : 'bg-[#111720] border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {/* 頂部稀有度色條 */}
+                          <div
+                            className="absolute top-0 left-0 right-0 h-[2px]"
+                            style={{ backgroundColor: rColor }}
+                          />
+                          {/* 左側 3px 琥珀已穿戴色條 */}
+                          {item.equipped && (
+                            <div className="absolute top-0 bottom-0 left-0 w-[3px] bg-amber-400" />
+                          )}
+
+                          <div className="flex items-start gap-2.5">
+                            <div className="w-10 h-10 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
+                              {item.category === 'armor' && item.armorSlot ? (
+                                <ArmorSchematicSvg slot={item.armorSlot} color={rColor} className="w-7 h-7" />
+                              ) : (
+                                <AccessorySchematicSvg kind={item.accKind ?? 'amulet'} color={rColor} className="w-7 h-7" />
+                              )}
                             </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 text-[11px]">
-                                <span style={{ color: rColor }} className="font-semibold">
-                                  {RARITY_LABEL[def.rarity]}
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1 text-[10px]">
+                                <span className="truncate">
+                                  <span style={{ color: rColor }} className="font-semibold">
+                                    {RARITY_LABEL[item.rarity]}
+                                  </span>
+                                  <span className="text-slate-600 mx-1">·</span>
+                                  <span className="text-slate-400">{item.slotLabel}</span>
                                 </span>
-                                <span className="text-slate-600">·</span>
-                                <span className="text-slate-400">{ARMOR_SLOT_LABEL[def.slot]}</span>
-                                <span className="text-slate-600">·</span>
-                                <span className="font-mono text-slate-300">Lv.{d.level}</span>
+                                <span className="font-mono tabular-nums text-slate-300 shrink-0">
+                                  Lv.{item.level}
+                                </span>
                               </div>
-                              <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
-                                {def.name}
+
+                              <div className="text-xs font-bold text-slate-100 truncate mt-0.5">
+                                {item.name}
                               </div>
-                              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
-                                +{row.maxHealth} 結構值
-                                {nextRowA ? ` → ${nextRowA.maxHealth}` : ''}
-                                {row.armor ? ` · +${row.armor}% 鍍層` : ''}
-                                {row.evasion ? ` · +${row.evasion}% 規避` : ''}
+
+                              <div className="flex items-center justify-between gap-1 mt-1 text-[11px] font-mono tabular-nums">
+                                <span className="text-slate-300 truncate">{item.primaryText}</span>
+                                {item.equipped ? (
+                                  <span className="text-[10px] font-sans font-semibold text-amber-300 shrink-0">
+                                    已裝
+                                  </span>
+                                ) : item.deltaVsEquipped ? (
+                                  <span
+                                    className={`text-[10px] shrink-0 ${
+                                      item.deltaVsEquipped.tone === 'up'
+                                        ? 'text-lime-400'
+                                        : item.deltaVsEquipped.tone === 'down'
+                                          ? 'text-rose-400'
+                                          : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {item.deltaVsEquipped.text}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => onEquipArmor(def.slot, aid)}
-                            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                              equipped
-                                ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
-                                : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
-                            }`}
-                          >
-                            {equipped ? '卸下' : '穿戴'}
-                          </button>
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                          {row.upgradeCR !== null && row.copies !== null && nextRowA ? (
-                            <>
-                              <span className="text-slate-400">
-                                份數 {d.copies}/{row.copies} · 費用 {row.upgradeCR} CR
+                          {/* 底部精簡資訊列：副屬性 / 份數 / 可升徽章 */}
+                          <div className="pt-1.5 border-t border-slate-800/70 flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
+                            <span className="text-slate-400 truncate">
+                              {item.secondaryText || (item.reqCopies ? `份數 ${item.copies}/${item.reqCopies}` : '已滿階')}
+                            </span>
+                            {item.canUpgrade && (
+                              <span className="px-1.5 py-0.5 bg-lime-600 text-slate-950 font-sans font-bold text-[10px] shrink-0">
+                                可升
                               </span>
-                              <button
-                                type="button"
-                                disabled={!canUpgrade}
-                                onClick={() => onUpgradeArmor(aid)}
-                                className="px-2.5 py-1 bg-lime-600 hover:bg-lime-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-sans font-bold text-[11px] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                              >
-                                強化至 Lv.{d.level + 1}
-                              </button>
-                            </>
-                          ) : (
-                            <span className="text-amber-300">已達最高階 Lv.{def.levels.length}</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* 護符與戒指區塊 */}
-            <section>
-              <div className="flex items-baseline justify-between mb-2.5">
-                <h3 className="text-sm font-bold text-slate-100">核心護符與作戰戒指</h3>
-                <span className="text-xs text-slate-400">
-                  已持有 {Object.keys(profile.ownedAccessories).length} 件
-                </span>
-              </div>
-
-              {Object.keys(profile.ownedAccessories).length === 0 ? (
-                <div className="bg-[#10151d] border border-slate-800 p-5 flex items-center justify-between gap-4">
-                  <p className="text-xs text-slate-400">
-                    尚未持有護符或戒指。開啟補給箱可隨機回收高階輸出飾品。
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onGoToChests}
-                    className="px-3.5 py-2 bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
-                  >
-                    開啟補給箱
-                  </button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {Object.entries(profile.ownedAccessories).map(([id, d]) => {
-                    const def = ACCESSORIES.find((a) => a.id === id);
-                    if (!def) return null;
-                    const equipped =
-                      def.kind === 'amulet'
-                        ? profile.equippedAmuletId === id
-                        : profile.equippedRingId === id;
-                    const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
-                    const nextRowAcc = d.level < def.levels.length ? def.levels[d.level] : null;
-                    const canUpgrade =
-                      row.upgradeCR !== null &&
-                      row.copies !== null &&
-                      nextRowAcc !== null &&
-                      profile.credits >= row.upgradeCR &&
-                      d.copies >= row.copies;
-                    const rColor = RARITY_COLOR[def.rarity];
-
-                    return (
-                      <div
-                        key={id}
-                        className={`relative p-3.5 border flex flex-col gap-3 ${
-                          equipped
-                            ? 'bg-[#17202c] border-amber-500/80'
-                            : 'bg-[#111720] border-slate-800'
-                        }`}
-                      >
-                        <div
-                          className="absolute top-0 left-0 right-0 h-[2px]"
-                          style={{ backgroundColor: rColor }}
-                        />
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-11 h-11 bg-[#0b0f14] border border-slate-800 flex items-center justify-center shrink-0">
-                              <AccessorySchematicSvg kind={def.kind} color={rColor} className="w-8 h-8" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 text-[11px]">
-                                <span style={{ color: rColor }} className="font-semibold">
-                                  {RARITY_LABEL[def.rarity]}
-                                </span>
-                                <span className="text-slate-600">·</span>
-                                <span className="text-slate-400">
-                                  {def.kind === 'amulet' ? '護符' : '戒指'}
-                                </span>
-                                <span className="text-slate-600">·</span>
-                                <span className="font-mono text-slate-300">Lv.{d.level}</span>
-                              </div>
-                              <div className="text-sm font-bold text-slate-100 truncate mt-0.5">
-                                {def.name}
-                              </div>
-                              <div className="text-[11px] font-mono tabular-nums text-slate-300 mt-1">
-                                +{row.damagePct}% 輸出
-                                {nextRowAcc ? ` → ${nextRowAcc.damagePct}%` : ''}
-                                {row.critChance ? ` · +${row.critChance}% 暴擊` : ''}
-                                {row.attackSpeedPct ? ` · +${row.attackSpeedPct}% 射速` : ''}
-                                {row.lifesteal ? ` · +${row.lifesteal}% 汲取` : ''}
-                              </div>
-                            </div>
+                            )}
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={() => onEquipAccessory(def.kind, id)}
-                            className={`px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                              equipped
-                                ? 'bg-slate-700 hover:bg-slate-600 text-slate-100'
-                                : 'bg-amber-600 hover:bg-amber-500 text-slate-950'
-                            }`}
-                          >
-                            {equipped ? '卸下' : '裝備'}
-                          </button>
-                        </div>
-
-                        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                          {row.upgradeCR !== null && row.copies !== null && nextRowAcc ? (
-                            <>
-                              <span className="text-slate-400">
-                                份數 {d.copies}/{row.copies} · 費用 {row.upgradeCR} CR
-                              </span>
-                              <button
-                                type="button"
-                                disabled={!canUpgrade}
-                                onClick={() => onUpgradeAccessory(id)}
-                                className="px-2.5 py-1 bg-lime-600 hover:bg-lime-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-sans font-bold text-[11px] cursor-pointer disabled:cursor-not-allowed transition-colors"
-                              >
-                                強化至 Lv.{d.level + 1}
-                              </button>
-                            </>
-                          ) : (
-                            <span className="text-amber-300">已達最高階 Lv.{def.levels.length}</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { RegionDef } from '../data/types';
 import { createHorrorVista, type HorrorVistaController } from './horrorVista';
-import { createObstacleProp } from './models';
+import { createObstacleMaterialSet, createObstacleProp } from './models';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 
 export interface ObstacleCollider {
@@ -146,7 +146,8 @@ export function buildRegionScene(
   spawnRing.position.y = 0.028;
   group.add(spawnRing);
 
-  // 3. 區域內部掩體（對齊 GDD 各區域掩體數量，避開中央出生開闊區）
+  // 3. 區域內部掩體（全區共用單一 ObstacleMaterialSet，節省 95%+ 材質配置）
+  const obstacleMats = createObstacleMaterialSet(textures.hazardMap, pal.accentGlow);
   const rng = makeSeededRng(region.index * 9173 + 31);
   const obstacles: ObstacleCollider[] = [];
 
@@ -180,7 +181,7 @@ export function buildRegionScene(
     if (tooClose) continue;
 
     const kind = propPool[Math.floor(rng() * propPool.length)];
-    const prop = createObstacleProp(kind, textures.hazardMap, pal.accentGlow);
+    const prop = createObstacleProp(kind, textures.hazardMap, pal.accentGlow, obstacleMats);
     const rotRight = Math.floor(rng() * 4) * (Math.PI / 2);
     prop.group.position.set(px, 0, pz);
     prop.group.rotation.y = rotRight;
@@ -213,7 +214,7 @@ export function buildRegionScene(
       continue;
     }
     const kind = perimeterKinds[i % perimeterKinds.length];
-    const prop = createObstacleProp(kind, textures.hazardMap, pal.accentGlow);
+    const prop = createObstacleProp(kind, textures.hazardMap, pal.accentGlow, obstacleMats);
     prop.group.position.set(edgeX, 0, edgeZ);
     prop.group.rotation.y = isUrban ? (Math.abs(edgeX) > Math.abs(edgeZ) ? 0 : Math.PI * 0.5) : angle + Math.PI * 0.5;
     group.add(prop.group);
@@ -229,17 +230,14 @@ export function buildRegionScene(
     scene.remove(group);
     textures.dispose();
     vista.dispose();
-    group.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const m = obj as THREE.Mesh;
-        m.geometry?.dispose();
-        if (Array.isArray(m.material)) {
-          m.material.forEach((mt) => mt.dispose());
-        } else {
-          m.material?.dispose();
-        }
-      }
-    });
+    obstacleMats.dispose();
+    outerGround.geometry.dispose();
+    groundMat.dispose();
+    northStrip.geometry.dispose();
+    eastStrip.geometry.dispose();
+    borderMat.dispose();
+    spawnRing.geometry.dispose();
+    (spawnRing.material as THREE.Material).dispose();
   };
 
   return {
