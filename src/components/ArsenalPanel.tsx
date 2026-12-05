@@ -551,6 +551,17 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   <div className="text-slate-200 font-bold">{loadoutEval.metaScore}</div>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-1 pt-1.5">
+                <span className="text-[10px] text-slate-500">{loadoutEval.archetypeLabel}</span>
+                {loadoutEval.resonancePairs.map((pair) => (
+                  <span
+                    key={pair.id}
+                    className="text-[10px] px-1.5 py-0.5 bg-[#16202c] border border-violet-800/60 text-violet-300"
+                  >
+                    {pair.name}
+                  </span>
+                ))}
+              </div>
               <ul className="text-[11px] text-slate-300 space-y-1 pt-1">
                 {loadoutEval.suggestions.slice(0, 2).map((tip, idx) => (
                   <li key={idx} className="leading-snug">• {tip}</li>

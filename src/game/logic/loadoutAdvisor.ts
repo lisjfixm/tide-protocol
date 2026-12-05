@@ -10,6 +10,44 @@ import { computePlayerStats } from './stats';
 
 export type LoadoutGrade = 'S' | 'A' | 'B' | 'C' | 'D';
 
+export interface ResonancePair {
+  id: string;
+  name: string;
+  pairLabel: string;
+}
+
+export type LoadoutArchetype = 'solo' | 'single_source' | 'multi_spectrum';
+
+/** GDD 4.7.1 元素联组对应（五对共振） */
+const ELEMENT_RESONANCE_PAIRS: {
+  id: string;
+  name: string;
+  a: ElementType;
+  b: ElementType;
+  pairLabel: string;
+}[] = [
+  { id: 'thermal_gust', name: '炙風共振', a: 'heat', b: 'wind', pairLabel: '熱 + 風' },
+  { id: 'cryo_aqua', name: '冰水流凝', a: 'cryo', b: 'aqua', pairLabel: '冷 + 水' },
+  { id: 'geo_terra', name: '岩植共生', a: 'geo', b: 'terra', pairLabel: '岩 + 植' },
+  { id: 'arc_steel', name: '電鋼聯導', a: 'arc', b: 'steel', pairLabel: '電 + 鋼' },
+  { id: 'null_toxin', name: '暗毒侵蝕', a: 'null', b: 'toxin', pairLabel: '暗 + 毒' },
+];
+
+const ARCHETYPE_META: Record<LoadoutArchetype, { label: string; recommendation: string }> = {
+  solo: {
+    label: '單武器核心',
+    recommendation: '局內優先抓取「單源」模組，或補裝第二把武器解鎖多譜系增傷。',
+  },
+  single_source: {
+    label: '單源純系構築',
+    recommendation: '全武器同屬，可完整吃滿「單源」模組大幅倍增輸出。',
+  },
+  multi_spectrum: {
+    label: '多譜系構築',
+    recommendation: '武器涵蓋多種元素，可吃「多譜」模組；湊齊聯組元素對可觸發元素共鳴。',
+  },
+};
+
 export interface LoadoutEvaluation {
   grade: LoadoutGrade;
   score: number;
@@ -18,6 +56,9 @@ export interface LoadoutEvaluation {
   synergyScore: number;
   metaScore: number;
   distinctElements: ElementType[];
+  resonancePairs: ResonancePair[];
+  archetype: LoadoutArchetype;
+  archetypeLabel: string;
   suggestions: string[];
 }
 
@@ -52,6 +93,17 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   // 3. 元素協同與槽位利用率
   const slotRatio = loadout.weaponIds.length / Math.max(1, maxSlots);
   const distinctElements = Array.from(elCounts.keys());
+  const elSet = new Set(distinctElements);
+  const resonancePairs: ResonancePair[] = ELEMENT_RESONANCE_PAIRS.filter(
+    (p) => elSet.has(p.a) && elSet.has(p.b),
+  ).map(({ id, name, pairLabel }) => ({ id, name, pairLabel }));
+  const archetype: LoadoutArchetype =
+    loadout.weaponIds.length <= 1
+      ? 'solo'
+      : distinctElements.length === 1
+        ? 'single_source'
+        : 'multi_spectrum';
+  const archetypeMeta = ARCHETYPE_META[archetype];
   const hasSamePair = Array.from(elCounts.values()).some((c) => c >= 2);
   const synergyScore = Math.min(
     100,
@@ -106,6 +158,10 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   if (!profile.unlockedSkillIds.includes('core_hub')) {
     suggestions.push('尚未免費啟動「強化樹核心」，前往長期強化樹即可 0 CR 啟用四向脈絡。');
   }
+  suggestions.push(`${archetypeMeta.label}：${archetypeMeta.recommendation}`);
+  if (resonancePairs.length > 0) {
+    suggestions.push(`已觸發元素共鳴：${resonancePairs.map((p) => p.name).join('、')}。`);
+  }
   if (suggestions.length === 0) {
     suggestions.push('目前配裝結構完整，建議挑戰更高難度戰區或累積 CR 解鎖高階強化節點。');
   }
@@ -118,6 +174,9 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
     synergyScore,
     metaScore,
     distinctElements,
+    resonancePairs,
+    archetype,
+    archetypeLabel: archetypeMeta.label,
     suggestions: suggestions.slice(0, 4),
   };
 }

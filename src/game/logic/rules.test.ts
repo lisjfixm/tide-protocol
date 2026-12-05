@@ -443,6 +443,39 @@ test('Loadout grading advisor evaluates starter vs upgraded gear accurately', ()
   assert.ok(upEval.offenseScore >= baseEval.offenseScore);
 });
 
+test('Loadout advisor detects resonance pairs and classifies build archetype', () => {
+  const base = createInitialProfile();
+
+  const solo = evaluateLoadout({ ...base, equippedWeaponIds: ['standard_blade'] });
+  assert.equal(solo.archetype, 'solo');
+  assert.equal(solo.resonancePairs.length, 0);
+
+  const sameElement = evaluateLoadout({
+    ...base,
+    ownedWeapons: {
+      ...base.ownedWeapons,
+      pyro_staff: { level: 1, copies: 1 },
+      seeker_missile: { level: 1, copies: 1 },
+    },
+    equippedWeaponIds: ['pyro_staff', 'seeker_missile'],
+  });
+  assert.equal(sameElement.archetype, 'single_source');
+  assert.equal(sameElement.resonancePairs.length, 0);
+
+  const paired = evaluateLoadout({
+    ...base,
+    ownedWeapons: {
+      ...base.ownedWeapons,
+      pyro_staff: { level: 1, copies: 1 },
+      rail_bow: { level: 1, copies: 1 },
+    },
+    equippedWeaponIds: ['pyro_staff', 'rail_bow'],
+  });
+  assert.equal(paired.archetype, 'multi_spectrum');
+  const pairIds = paired.resonancePairs.map((p) => p.id);
+  assert.ok(pairIds.includes('thermal_gust'));
+});
+
 test('Loadout presets save and apply cleanly while respecting owned gear and weapon slot caps', () => {
   const p0 = createInitialProfile();
   const saved = saveLoadoutPreset(p0, 0, '外圍速刷');
