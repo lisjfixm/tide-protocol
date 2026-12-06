@@ -3238,7 +3238,8 @@ export class TideGameEngine {
   }
 
   private updatePickups(dt: number) {
-    const magnetRange = this.waveVacuumActive ? 120 : 6.2;
+    // 常態磁吸取面板拾取範圍（原型基準 6.2）；屍潮清空後的全場真空為事件級覆蓋，不面板化
+    const magnetRange = this.waveVacuumActive ? 120 : this.stats.pickupRange;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.age += dt;

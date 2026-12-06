@@ -88,6 +88,7 @@ export interface PlayerStats {
   moveSpeedMult: number;      // 機動速度倍率（基礎 x1）
   jumpHeight: number;         // 跳躍力（基礎 7.2，面板直接數值）
   attackRange: number;        // 攻擊偵測範圍（基礎 35，強化樹可升至 45 / 60 / 100）
+  pickupRange: number;         // 拾取範圍（原型磁吸基準 6.2；GDD 基數與回收子樹增幅仍標〔待補〕）
   weaponSlots: number;        // 武器槽上限（基礎 3，強化樹可升至 4 / 5 / 6）
   heartDropBonus: number;     // 修復掉落機率加成 %
   // 局內特殊機制累加
@@ -132,6 +133,7 @@ export const BASE_PLAYER_STATS: PlayerStats = {
   moveSpeedMult: 1,
   jumpHeight: 7.2,
   attackRange: 35,
+  pickupRange: 6.2,
   weaponSlots: 3,
   heartDropBonus: 0,
   pierceBonus: 0,

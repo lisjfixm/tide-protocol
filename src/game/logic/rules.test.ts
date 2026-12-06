@@ -48,6 +48,7 @@ test('GDD 2.1.1.1 base stats and hard caps are strictly enforced', () => {
   assert.equal(base.attackSpeedPct, 100);
   assert.equal(base.jumpHeight, 7.2);
   assert.equal(base.payloadSize, 2);
+  assert.equal(base.pickupRange, 6.2);
 
   // Stack extreme modules to verify hard caps
   const capped = computePlayerStats(
