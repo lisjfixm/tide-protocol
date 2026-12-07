@@ -7,10 +7,11 @@ import type { ElementType, Rarity } from '../data/types';
 export class SoundSynth {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private disposed = false;
   private lastPlayedMs: Record<string, number> = {};
 
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.disposed || this.muted) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const Ctx =
         window.AudioContext ||
@@ -213,6 +214,7 @@ export class SoundSynth {
   }
 
   public dispose() {
+    this.disposed = true;
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

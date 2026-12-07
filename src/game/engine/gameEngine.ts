@@ -520,11 +520,18 @@ export class TideGameEngine {
 
   public updateProfile(nextProfile: MetaProfile) {
     const regionChanged = nextProfile.selectedRegionId !== this.profile.selectedRegionId;
+    const nextArmor = nextProfile.equippedArmor ?? {};
+    const nextWeapons = nextProfile.equippedWeaponIds ?? [];
     const lookChanged =
       nextProfile.activeClassId !== this.profile.activeClassId ||
-      nextProfile.equippedArmor.chest !== this.profile.equippedArmor.chest ||
-      nextProfile.equippedWeaponIds[0] !== this.profile.equippedWeaponIds[0];
+      nextArmor.chest !== this.profile.equippedArmor.chest ||
+      nextWeapons[0] !== this.profile.equippedWeaponIds[0];
     this.profile = nextProfile;
+    this.sound.setMuted(nextProfile.mutedPref);
+    if (this.phase === 'title') {
+      // 標題／整備階段匯入或重置存檔後，清掉上一局殘留的局內狀態，避免屬性預覽混入舊模組
+      this.resetRunResidualState();
+    }
     if (this.phase === 'title' && regionChanged) {
       this.loadRegion(nextProfile.selectedRegionId);
     } else {
@@ -535,6 +542,31 @@ export class TideGameEngine {
     }
     this.recomputeStats(false);
     this.emitSnapshot();
+  }
+
+  /** 清離上一局殘留的局內數值與模組（不動實體與場景），供標題階段重置／匯入存檔後使用 */
+  private resetRunResidualState() {
+    this.acquiredModules = {};
+    this.pendingChoices = null;
+    this.pendingPodModule = false;
+    this.xp = 0;
+    this.xpToNext = 22;
+    this.level = 1;
+    this.wave = 1;
+    this.elapsedSec = 0;
+    this.kills = 0;
+    this.damageDealt = 0;
+    this.damageTaken = 0;
+    this.runCredits = 0;
+    this.elitesKilled = 0;
+    this.bossesKilled = 0;
+    this.killStreak = 0;
+    this.maxKillStreak = 0;
+    this.weaponDamageMap = {};
+    this.weaponKillsMap = {};
+    this.delayedVolleys = [];
+    this.combatPopups = [];
+    this.backupCoreUsed = false;
   }
 
   private rebuildSurvivorVisual() {
@@ -1160,6 +1192,8 @@ export class TideGameEngine {
   }
 
   public togglePause() {
+    // 戰地終端開啟期間禁止一般暫停切換，避免終端遮罩殘留而底層模擬恢復
+    if (this.fieldTerminalOpen) return;
     if (this.phase === 'playing') {
       this.phase = 'paused';
       this.input.clearAll();
@@ -1426,12 +1460,18 @@ export class TideGameEngine {
 
   private handleGlobalShortcuts() {
     if (this.input.consumeJustPressed('KeyM')) {
-      this.sound.setMuted(!this.sound.isMuted());
+      const nextMuted = !this.sound.isMuted();
+      this.sound.setMuted(nextMuted);
+      this.profile = { ...this.profile, mutedPref: nextMuted };
       this.emitSnapshot();
     }
     if (this.phase === 'playing' || this.phase === 'paused') {
       if (this.input.consumeJustPressed('KeyP') || this.input.consumeJustPressed('Escape')) {
-        this.togglePause();
+        if (this.fieldTerminalOpen) {
+          this.closeFieldTerminal();
+        } else {
+          this.togglePause();
+        }
       } else if (this.phase === 'playing' && this.input.consumeJustPressed('KeyR')) {
         this.startRun();
       } else if (this.phase === 'playing' && this.input.consumeJustPressed('KeyC')) {
@@ -3142,6 +3182,16 @@ export class TideGameEngine {
 
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+      // 非迴鏢歸還階段的投射物越出場區邊界即回收，避免在邊界外空飛
+      if (!p.returning) {
+        const boundX = (this.regionScene?.halfWidth ?? 20) + 3;
+        const boundZ = (this.regionScene?.halfDepth ?? 20) + 3;
+        if (Math.abs(p.x) > boundX || Math.abs(p.z) > boundZ) {
+          this.combatGroup.remove(p.mesh);
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+      }
       p.mesh.position.set(p.x, p.y, p.z);
       if (p.boomerang) p.mesh.rotation.y += dt * 16;
 
