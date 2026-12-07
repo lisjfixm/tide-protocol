@@ -453,6 +453,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono tabular-nums">
             <StatRow label="結構值" value={`${snapshot.currentStats.maxHealth}`} />
             <StatRow label="自癒速率" value={`${snapshot.currentStats.healthRegen}〔待補〕`} />
+            <StatRow label="自癒百分比" value={`${snapshot.currentStats.healthRegenPct}%`} />
             <StatRow label="鍍層" value={`${snapshot.currentStats.armor}%`} />
             <StatRow label="規避" value={`${snapshot.currentStats.evasion}%`} />
             <StatRow label="反蝕" value={`${snapshot.currentStats.thorns}%`} />
