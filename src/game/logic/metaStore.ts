@@ -151,6 +151,15 @@ export function createInitialProfile(): MetaProfile {
   };
 }
 
+/** 取武器目錄等級段數上限（向最長等級表對齊，避免硬編碼） */
+function weaponLevelMax(map: Record<string, { levels?: unknown[] }>): number {
+  let max = 1;
+  for (const def of Object.values(map)) {
+    if (Array.isArray(def.levels)) max = Math.max(max, def.levels.length);
+  }
+  return max;
+}
+
 /** 有限非負整數兜底（存檔可能帶入字串／null／NaN） */
 function finiteInt(value: unknown, fallback = 0): number {
   const n = Number(value);
@@ -189,6 +198,47 @@ function sanitizeMastery(raw: unknown): Record<string, WeaponMasteryEntry> {
   return out;
 }
 
+function sanitizeIdList(raw: unknown, knownMap: Record<string, unknown>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of raw) {
+    if (typeof id === 'string' && knownMap[id] && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+function sanitizeEquippedArmor(raw: unknown): Partial<Record<ArmorSlot, string>> {
+  const out: Partial<Record<ArmorSlot, string>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+    const id = (raw as Record<string, unknown>)[slot];
+    if (typeof id === 'string' && ARMOR_MAP[id]) out[slot] = id;
+  }
+  return out;
+}
+
+function sanitizeProgress(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [metric, value] of Object.entries(raw as Record<string, unknown>)) {
+    out[metric] = finiteInt(value);
+  }
+  return out;
+}
+
+function sanitizeBestWave(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [regionId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (REGION_MAP[regionId]) out[regionId] = finiteInt(value);
+  }
+  return out;
+}
+
 function sanitizeRecentRuns(raw: unknown): RunHistoryEntry[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -218,15 +268,45 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     parsed.selectedRegionId && REGION_MAP[parsed.selectedRegionId]
       ? parsed.selectedRegionId
       : base.selectedRegionId;
+  const ownedWeapons = sanitizeOwnedGear(parsed.ownedWeapons, weaponLevelMax(WEAPON_MAP), WEAPON_MAP);
+  const ownedArmors = sanitizeOwnedGear(parsed.ownedArmors, 6, ARMOR_MAP);
+  const ownedAccessories = sanitizeOwnedGear(parsed.ownedAccessories, 6, ACCESSORY_MAP);
+  const equippedWeaponIds = sanitizeIdList(parsed.equippedWeaponIds, WEAPON_MAP).filter(
+    (id) => Boolean(ownedWeapons[id]),
+  );
+  const unlockedClassesRaw = sanitizeIdList(parsed.unlockedClasses, CLASS_MAP);
+  const unlockedClasses =
+    unlockedClassesRaw.length > 0 ? unlockedClassesRaw : [...base.unlockedClasses];
+  const activeClassId =
+    parsed.activeClassId &&
+    CLASS_MAP[parsed.activeClassId] &&
+    unlockedClasses.includes(parsed.activeClassId)
+      ? parsed.activeClassId
+      : base.activeClassId;
+  const equippedArmor = sanitizeEquippedArmor(parsed.equippedArmor);
+  const equippedAmuletId =
+    parsed.equippedAmuletId && ACCESSORY_MAP[parsed.equippedAmuletId] && ownedAccessories[parsed.equippedAmuletId]
+      ? parsed.equippedAmuletId
+      : null;
+  const equippedRingId =
+    parsed.equippedRingId && ACCESSORY_MAP[parsed.equippedRingId] && ownedAccessories[parsed.equippedRingId]
+      ? parsed.equippedRingId
+      : null;
   return {
     ...base,
-    ...parsed,
     selectedDifficulty: safeDifficulty,
     selectedRegionId: safeRegionId,
     credits: Number.isFinite(Number(parsed.credits)) ? Math.max(0, Math.floor(Number(parsed.credits))) : base.credits,
-    ownedWeapons: sanitizeOwnedGear(parsed.ownedWeapons, 11, WEAPON_MAP),
-    ownedArmors: sanitizeOwnedGear(parsed.ownedArmors, 6, ARMOR_MAP),
-    ownedAccessories: sanitizeOwnedGear(parsed.ownedAccessories, 6, ACCESSORY_MAP),
+    ownedWeapons,
+    ownedArmors,
+    ownedAccessories,
+    equippedWeaponIds,
+    equippedArmor,
+    equippedAmuletId,
+    equippedRingId,
+    unlockedClasses,
+    activeClassId,
+    unlockedSkillIds: sanitizeIdList(parsed.unlockedSkillIds, SKILL_NODE_MAP),
     loadoutPresets:
       Array.isArray(parsed.loadoutPresets) && parsed.loadoutPresets.length === 3
         ? parsed.loadoutPresets
@@ -237,7 +317,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       parsed.dailyContracts && parsed.dailyContracts.dateKey === getTodayDateKey()
         ? {
             dateKey: parsed.dailyContracts.dateKey,
-            progress: parsed.dailyContracts.progress ?? {},
+            progress: sanitizeProgress(parsed.dailyContracts.progress),
             claimedIds: Array.isArray(parsed.dailyContracts.claimedIds) ? parsed.dailyContracts.claimedIds : [],
           }
         : {
@@ -255,7 +335,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
       ? parsed.claimedMilestoneIds.filter((id): id is string => typeof id === 'string')
       : [],
-    regionBestWave: parsed.regionBestWave && typeof parsed.regionBestWave === 'object' ? parsed.regionBestWave : {},
+    regionBestWave: sanitizeBestWave(parsed.regionBestWave),
     clearedRegions: Array.isArray(parsed.clearedRegions)
       ? parsed.clearedRegions.filter((id): id is string => typeof id === 'string')
       : [],
@@ -517,7 +597,7 @@ export function toggleEquipWeapon(profile: MetaProfile, weaponId: string): MetaP
 export function upgradeWeaponLevel(profile: MetaProfile, weaponId: string): { ok: boolean; profile: MetaProfile; cost: number } {
   const owned = profile.ownedWeapons[weaponId];
   const def = WEAPON_MAP[weaponId];
-  if (!owned || !def || owned.level >= 11) return { ok: false, profile, cost: 0 };
+  if (!owned || !def || owned.level >= def.levels.length) return { ok: false, profile, cost: 0 };
   // worn（破旧）檔升級費用 GDD 尚待重分配，暫沿用末檔係數 18，標記待調
   const rarityFactor =
     def.rarity === 'common' ? 1 : def.rarity === 'refined' ? 2.2 : def.rarity === 'advanced' ? 4.5 : def.rarity === 'elite' ? 9 : 18;
@@ -833,10 +913,13 @@ export function recordRunMasteryAndContracts(
 ): MetaProfile {
   const nextMastery: Record<string, WeaponMasteryEntry> = { ...(profile.weaponMastery ?? {}) };
   for (const item of params.weaponTelemetry) {
+    if (!item || typeof item.weaponId !== 'string' || !WEAPON_MAP[item.weaponId]) continue;
+    const damage = finiteInt(item.damage);
+    const kills = finiteInt(item.kills);
     const prev = nextMastery[item.weaponId] ?? { totalDamage: 0, totalKills: 0, runsUsed: 0 };
     nextMastery[item.weaponId] = {
-      totalDamage: prev.totalDamage + item.damage,
-      totalKills: prev.totalKills + item.kills,
+      totalDamage: prev.totalDamage + damage,
+      totalKills: prev.totalKills + kills,
       runsUsed: prev.runsUsed + 1,
     };
   }
@@ -846,13 +929,13 @@ export function recordRunMasteryAndContracts(
       ? profile.dailyContracts
       : { dateKey, progress: {}, claimedIds: [] };
   const nextProg = { ...baseDaily.progress };
-  nextProg.kills = (nextProg.kills ?? 0) + params.kills;
-  nextProg.elites = (nextProg.elites ?? 0) + params.elitesKilled;
-  nextProg.bosses = (nextProg.bosses ?? 0) + params.bossesKilled;
-  nextProg.victories = (nextProg.victories ?? 0) + (params.victory ? 1 : 0);
-  nextProg.streak = Math.max(nextProg.streak ?? 0, params.maxKillStreak);
-  nextProg.damage = (nextProg.damage ?? 0) + params.damageDealt;
-  nextProg.runs = (nextProg.runs ?? 0) + 1;
+  nextProg.kills = finiteInt((nextProg.kills ?? 0) + params.kills);
+  nextProg.elites = finiteInt((nextProg.elites ?? 0) + params.elitesKilled);
+  nextProg.bosses = finiteInt((nextProg.bosses ?? 0) + params.bossesKilled);
+  nextProg.victories = finiteInt((nextProg.victories ?? 0) + (params.victory ? 1 : 0));
+  nextProg.streak = Math.max(nextProg.streak ?? 0, finiteInt(params.maxKillStreak));
+  nextProg.damage = finiteInt((nextProg.damage ?? 0) + params.damageDealt);
+  nextProg.runs = finiteInt((nextProg.runs ?? 0) + 1);
 
   return {
     ...profile,

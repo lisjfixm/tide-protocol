@@ -411,6 +411,37 @@ test('Profile JSON export/import round-trips cleanly and rejects corrupted paylo
   assert.equal(importProfileJson('{"foo":"bar"}').ok, false);
 });
 
+test('Corrupted save fields fall back to typed defaults and known-id whitelists', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    unlockedSkillIds: null,
+    equippedWeaponIds: 'not-an-array',
+    equippedArmor: null,
+    unlockedClasses: null,
+    activeClassId: 'ghost_class',
+    equippedAmuletId: 'missing_acc',
+    equippedRingId: null,
+    regionBestWave: { outskirts_line: 'NaN', unknown_region: 3 },
+    dailyContracts: { dateKey: '1970-01-01', progress: 'oops', claimedIds: null },
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  const p = imported.profile;
+  assert.ok(p);
+  assert.deepEqual(p.unlockedSkillIds, []);
+  assert.deepEqual(p.unlockedClasses, ['scavenger']);
+  assert.equal(p.activeClassId, 'scavenger');
+  assert.deepEqual(p.equippedArmor, {});
+  assert.equal(p.equippedAmuletId, null);
+  assert.equal(p.equippedRingId, null);
+  assert.equal(p.regionBestWave.unknown_region, undefined);
+  assert.ok(Number.isFinite(p.regionBestWave.outskirts_line));
+  assert.deepEqual(p.dailyContracts.progress, {});
+  // 失效武器槽位回退到首把持有武器
+  assert.deepEqual(p.equippedWeaponIds, ['standard_blade']);
+});
+
 test('Batch supply chest opening consumes exact stock and records chestsOpened', () => {
   const p0 = createInitialProfile();
   const pWith5 = {
