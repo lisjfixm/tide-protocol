@@ -105,7 +105,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   const lowHp = hpPct < 30 && snapshot.hp > 0;
 
   const region = REGION_MAP[snapshot.regionId];
-  const diff = DIFFICULTIES[snapshot.difficulty];
+  const diff = DIFFICULTIES[snapshot.difficulty] ?? DIFFICULTIES.normal;
   const cls = CLASS_MAP[activeClassId] ?? CLASS_MAP.scavenger;
 
   const mm = String(Math.floor(snapshot.elapsedSec / 60)).padStart(2, '0');
@@ -291,7 +291,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
       </div>
 
       {/* 上方中央：尸潮進度與首領血條 */}
-      <div className="fixed top-[116px] sm:top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 sm:gap-2 max-w-[440px] w-[92%] sm:w-auto px-2">
+      <div className="fixed top-[132px] sm:top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 sm:gap-2 max-w-[440px] w-[72%] sm:w-auto px-2">
         <div className="bg-[#0e1217]/88 border border-slate-700/75 px-3 py-1 sm:px-4 sm:py-1.5 flex items-center gap-2.5 sm:gap-4 text-[11px] sm:text-xs shadow-lg">
           <span className="hidden md:inline text-slate-300 font-medium whitespace-nowrap">
             {region?.name} · {diff.name}

@@ -82,6 +82,11 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
 }) => {
   const [tab, setTab] = useState<MetaTab>(initialTab);
 
+  // 彈窗以不同入口重開時，同步到對應分頁
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {

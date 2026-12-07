@@ -172,14 +172,29 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.stopPropagation();
             e.preventDefault();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // 忽略模擬事件不支援 capture
+            }
             onJumpDown();
           }}
           onPointerUp={(e) => {
             e.stopPropagation();
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // 忽略未捕獲狀態
+            }
             onJumpUp();
           }}
           onPointerCancel={(e) => {
             e.stopPropagation();
+            try {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            } catch {
+              // 忽略未捕獲狀態
+            }
             onJumpUp();
           }}
           className="w-[74px] h-[74px] sm:w-20 sm:h-20 rounded-full border-2 border-sky-400/90 bg-[#141c26]/92 active:bg-sky-500 active:text-slate-950 text-sky-200 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shadow-lg"

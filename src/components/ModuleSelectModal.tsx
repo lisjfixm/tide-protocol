@@ -193,8 +193,10 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
             <button
               type="button"
               data-testid="reroll-modules-btn"
-              disabled={rerollsLeft <= 0}
-              onClick={onReroll}
+              disabled={rerollsLeft <= 0 || !inputReady}
+              onClick={() => {
+                if (inputReady) onReroll();
+              }}
               className="px-3.5 py-2 bg-[#161f2b] hover:bg-[#1f2b3c] disabled:bg-[#11151c] border border-slate-700 disabled:border-slate-800 text-amber-300 disabled:text-slate-500 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
             >
               <IconReroll className="w-3.5 h-3.5" />
@@ -235,14 +237,21 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
               card.rarity === 'advanced' || card.rarity === 'elite' || card.rarity === 'mythic';
 
             return (
-              <button
+              <div
                 key={`${card.id}-${idx}`}
-                type="button"
+                role="button"
+                tabIndex={0}
                 data-testid={`module-choice-${idx}`}
                 onMouseEnter={() => setFocusedIdx(idx)}
                 onFocus={() => setFocusedIdx(idx)}
                 onClick={() => {
                   if (inputReady) onSelect(card.id);
+                }}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && inputReady) {
+                    e.preventDefault();
+                    onSelect(card.id);
+                  }
                 }}
                 style={{
                   animationDelay: `${idx * 60}ms`,
@@ -337,19 +346,19 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                     {card.pending ? ' · 待補' : ''}
                   </span>
                   <div className="flex items-center gap-2">
-                    {banishesLeft > 0 && (
+                    {banishesLeft > 0 && inputReady && (
                       <span
                         role="button"
                         tabIndex={0}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onBanish(card.id);
+                          if (inputReady) onBanish(card.id);
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             e.stopPropagation();
-                            onBanish(card.id);
+                            if (inputReady) onBanish(card.id);
                           }
                         }}
                         className="px-2 py-0.5 bg-[#241317] hover:bg-red-900/80 border border-red-700/70 text-red-300 text-[10px] font-semibold cursor-pointer transition-colors"
@@ -363,7 +372,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                     </span>
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

@@ -472,7 +472,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
               return (
                 <div key={slotIdx} className="bg-[#111722] border border-slate-800 p-1.5 flex flex-col gap-1">
                   <div className="text-[10px] font-mono text-slate-300 truncate">
-                    {preset ? `${preset.name} (${preset.equippedWeaponIds.length}武)` : `空槽 #${slotIdx + 1}`}
+                    {preset ? `${preset.name} (${preset.equippedWeaponIds?.length ?? 0}武)` : `空槽 #${slotIdx + 1}`}
                   </div>
                   <div className="flex gap-1">
                     <button

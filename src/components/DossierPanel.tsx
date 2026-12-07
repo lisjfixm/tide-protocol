@@ -84,8 +84,15 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const dailyContracts = useMemo(() => generateDailyContracts(todayKey), [todayKey]);
   const weaponMasteryList = useMemo(() => {
+    const finite = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
     return Object.entries(profile.weaponMastery ?? {})
-      .map(([weaponId, entry]) => ({ weaponId, ...entry }))
+      .filter(([, entry]) => Boolean(entry) && typeof entry === 'object')
+      .map(([weaponId, entry]) => ({
+        weaponId,
+        totalDamage: finite(entry.totalDamage),
+        totalKills: finite(entry.totalKills),
+        runsUsed: finite(entry.runsUsed),
+      }))
       .sort((a, b) => b.totalDamage - a.totalDamage);
   }, [profile.weaponMastery]);
   const [subTab, setSubTab] = useState<DossierSubTab>('milestones');
@@ -490,8 +497,8 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
                           {REGION_MAP[run.regionId]?.name ?? run.regionId} · {DIFFICULTIES[run.difficulty]?.name ?? run.difficulty}
                         </td>
                         <td className="py-1.5 pr-3">第 {run.wave} 波</td>
-                        <td className="py-1.5 pr-3">{run.kills.toLocaleString()}</td>
-                        <td className="py-1.5 pr-3">{run.damageDealt.toLocaleString()}</td>
+                        <td className="py-1.5 pr-3">{Number(run.kills ?? 0).toLocaleString()}</td>
+                        <td className="py-1.5 pr-3">{Number(run.damageDealt ?? 0).toLocaleString()}</td>
                         <td className="py-1.5 text-slate-400">{run.timestamp}</td>
                       </tr>
                     ))}

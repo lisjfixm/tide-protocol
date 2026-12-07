@@ -102,6 +102,8 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
   const timerRef = useRef<number | null>(null);
   const seqRef = useRef(0);
   const synthRef = useRef<SoundSynth | null>(null);
+  /** 解碼進行中重入鎖：state 更新為非同步，快速連點需以 ref 兜底，避免重複扣箱／扣 CR */
+  const busyRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -117,23 +119,28 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
     synthRef.current.playRarityReveal(rarity);
   };
 
-  const chestDef = SUPPLY_CHESTS[selectedTier];
+  const chestDef = SUPPLY_CHESTS[selectedTier] ?? SUPPLY_CHESTS.common;
   const ownedCount = profile.ownedChests[selectedTier] ?? 0;
   const tierColor = RARITY_COLOR[selectedTier];
 
   const triggerBatchOpen = (openAll = false) => {
     setFeedbackMsg(null);
+    if (busyRef.current) return;
     const batchCount = openAll ? Math.min(50, ownedCount) : Math.min(5, ownedCount);
     if (batchCount <= 0) {
       setFeedbackMsg('目前沒有此階補給箱庫存。');
       return;
     }
+    busyRef.current = true;
     const prevOwnedWeapons = { ...profile.ownedWeapons };
     const prevOwnedArmors = { ...profile.ownedArmors };
     const prevOwnedAcc = { ...profile.ownedAccessories };
 
     const drops = onOpenChestBatch(selectedTier, batchCount);
-    if (drops.length === 0) return;
+    if (drops.length === 0) {
+      busyRef.current = false;
+      return;
+    }
 
     const entries: DropLogEntry[] = drops.map((drop) => {
       const wasOwned =
@@ -169,12 +176,14 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
       setBatchEntries(ranked.slice(0, 6));
       if (topEntry) playRevealChime(topEntry.drop.rarity);
       setHistory((prev) => [...entries.reverse(), ...prev].slice(0, 12));
+      busyRef.current = false;
       timerRef.current = null;
     }, 260);
   };
 
   const triggerOpen = (buy: boolean) => {
     setFeedbackMsg(null);
+    if (busyRef.current) return;
     if (!buy && ownedCount <= 0) {
       setFeedbackMsg('目前沒有此階補給箱庫存。');
       return;
@@ -183,6 +192,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
       setFeedbackMsg('信用點不足，無法購買此補給箱。');
       return;
     }
+    busyRef.current = true;
 
     // 記錄開箱前持有狀態以判定是否為「全新解鎖」
     const prevOwnedWeapons = { ...profile.ownedWeapons };
@@ -191,6 +201,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
 
     const drop = onOpenChest(selectedTier, buy);
     if (!drop) {
+      busyRef.current = false;
       setFeedbackMsg(buy ? '信用點不足，無法購買此補給箱。' : '目前沒有庫存補給箱。');
       return;
     }
@@ -221,6 +232,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
       setLatestEntry(entry);
       playRevealChime(entry.drop.rarity);
       setHistory((prev) => [entry, ...prev].slice(0, 12));
+      busyRef.current = false;
       timerRef.current = null;
     }, 260);
   };
@@ -566,7 +578,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           {CHEST_ORDER.map((tier) => {
-            const c = SUPPLY_CHESTS[tier];
+            const c = SUPPLY_CHESTS[tier] ?? SUPPLY_CHESTS.common;
             const owned = profile.ownedChests[tier] ?? 0;
             const active = tier === selectedTier;
             const col = RARITY_COLOR[tier];

@@ -38,7 +38,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 }) => {
   const sandboxUnlocked = profile.unlockedSkillIds.includes('sys_sandbox');
   const region = REGION_MAP[profile.selectedRegionId] ?? Object.values(REGION_MAP)[0];
-  const difficulty = DIFFICULTIES[profile.selectedDifficulty];
+  const difficulty = DIFFICULTIES[profile.selectedDifficulty] ?? DIFFICULTIES.normal;
   const cls = CLASS_MAP[profile.activeClassId] ?? CLASS_MAP.scavenger;
   const totalChests = Object.values(profile.ownedChests).reduce((s, n) => s + n, 0);
   const claimableCount = useMemo(() => countClaimableMilestones(profile), [profile]);

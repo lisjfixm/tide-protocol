@@ -44,7 +44,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   const isPause = snapshot.phase === 'paused';
   const isVictory = snapshot.phase === 'victory';
   const region = REGION_MAP[snapshot.regionId];
-  const diff = DIFFICULTIES[snapshot.difficulty];
+  const diff = DIFFICULTIES[snapshot.difficulty] ?? DIFFICULTIES.normal;
   const isUrban = !(region?.palette.indoor ?? false);
 
   const title = isPause ? '行動已暫停' : isVictory ? '防線壓制完成' : '結構值歸零';

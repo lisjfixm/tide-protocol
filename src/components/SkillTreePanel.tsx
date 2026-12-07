@@ -3,7 +3,7 @@
  * 連續 2D 藍圖畫布：支援拖曳平移、滾輪／按鈕縮放、節點電路連線、點擊檢視與立即解鎖
  * 絕非分頁列表；中心樞紐向四面輻射展開完整 71 節點與 4 座 GDD 3.7〔待補〕子樹端點
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SKILL_NODE_MAP } from '../game/data/skillTree';
 import type { MetaProfile } from '../game/logic/metaStore';
 import {
@@ -321,16 +321,24 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    setZoom((z) => {
-      const next = Math.max(0.36, Math.min(1.38, Number((z * factor).toFixed(2))));
-      const ratio = next / z;
-      setPan((p) => ({ x: p.x * ratio, y: p.y * ratio }));
-      return next;
-    });
-  };
+  // React onWheel 為被動監聽，preventDefault 無效；改原生掛載並標記 passive:false，
+  // 避免縮放手勢與彈窗捲動互相干擾
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      setZoom((z) => {
+        const next = Math.max(0.36, Math.min(1.38, Number((z * factor).toFixed(2))));
+        const ratio = next / z;
+        setPan((p) => ({ x: p.x * ratio, y: p.y * ratio }));
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   // 檢視中節點狀態計算
   const selDef = selectedNode.node;
@@ -512,7 +520,6 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onWheel={handleWheel}
         style={{
           touchAction: 'none',
           backgroundImage:

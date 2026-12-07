@@ -185,7 +185,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
 }) => {
   const selectedRegion =
     REGIONS.find((r) => r.id === profile.selectedRegionId) ?? REGIONS[0];
-  const diff = DIFFICULTIES[profile.selectedDifficulty];
+  const diff = DIFFICULTIES[profile.selectedDifficulty] ?? DIFFICULTIES.normal;
   const sandboxUnlocked = profile.unlockedSkillIds.includes('sys_sandbox');
 
   const projectedCredits = Math.round(selectedRegion.baseCredits * diff.multiplier);

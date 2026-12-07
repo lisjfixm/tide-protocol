@@ -66,13 +66,19 @@ export default function App() {
   });
 
   const commitProfile = useCallback((updater: (prev: MetaProfile) => MetaProfile) => {
-    setProfile((prev) => {
-      const next = updater(prev);
-      profileRef.current = next;
-      saveProfile(next);
-      engineRef.current?.updateProfile(next);
-      return next;
-    });
+    // 不在 setState updater 內執行持久化／引擎同步副作用，避免 React 重放 updater 時重複寫檔
+    const next = updater(profileRef.current);
+    profileRef.current = next;
+    setProfile(next);
+    saveProfile(next);
+    engineRef.current?.updateProfile(next);
+  }, []);
+
+  // 卸載時清理 toast 計時器
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
