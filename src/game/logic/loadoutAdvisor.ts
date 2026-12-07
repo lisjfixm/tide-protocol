@@ -3,6 +3,7 @@
  * 純函數計算當前配置之火力、生存、元素協同與強化深度評級，並給出可執行整備建議
  */
 import { ACCESSORY_MAP, ARMOR_MAP } from '../data/equipment';
+import { SKILL_TREE_NODES } from '../data/skillTree';
 import type { ElementType } from '../data/types';
 import { getWeaponLevelStats, WEAPON_MAP } from '../data/weapons';
 import { getMaxWeaponSlots, profileToLoadout, type MetaProfile } from './metaStore';
@@ -116,7 +117,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   const accFilled = (loadout.amulet ? 1 : 0) + (loadout.ring ? 1 : 0);
   const metaScore = Math.min(
     100,
-    Math.round((profile.unlockedSkillIds.length / 70) * 55 + (armorSlotsFilled / 3) * 25 + (accFilled / 2) * 20),
+    Math.round((profile.unlockedSkillIds.length / SKILL_TREE_NODES.length) * 55 + (armorSlotsFilled / 3) * 25 + (accFilled / 2) * 20),
   );
 
   const score = Math.round(offenseScore * 0.35 + defenseScore * 0.3 + synergyScore * 0.15 + metaScore * 0.2);

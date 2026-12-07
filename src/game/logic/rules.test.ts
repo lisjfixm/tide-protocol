@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BASE_PLAYER_STATS, STAT_CAPS } from '../data/types';
+import { BASE_PLAYER_STATS, STAT_CAPS, type ModuleCardDef } from '../data/types';
 import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
 import { computeTierWeights, getCardIntraWeight, rollModuleChoices } from './modulePool';
@@ -24,10 +24,10 @@ import {
   upgradeAllAffordableGear,
   upgradeArmorLevel,
 } from './metaStore';
-import { evaluateMilestones, MILESTONES } from '../data/milestones';
+import { evaluateMilestones, MILESTONES, MILESTONE_MAP } from '../data/milestones';
 import { evaluateLoadout } from './loadoutAdvisor';
 import { SpatialHashGrid } from './spatialGrid';
-import { generateDailyContracts } from '../data/dailyContracts';
+import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
 import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
@@ -41,6 +41,7 @@ import { REGIONS, REGION_MAP } from '../data/regions';
 import { ARMOR_MAP, ACCESSORY_MAP, CHEST_ORDER } from '../data/equipment';
 import { WEAPON_MAP, getWeaponLevelStats } from '../data/weapons';
 import { isUrbanCityRegion } from '../engine/horrorVista';
+import { previewStatsWithCard } from '../../components/ModuleSelectModal';
 
 test('GDD 2.1.1.1 base stats and hard caps are strictly enforced', () => {
   const base = computePlayerStats([], { weaponIds: ['standard_blade'], weaponLevels: { standard_blade: 1 }, armor: {} }, {});
@@ -711,4 +712,110 @@ test('rollSupplyChest returns a valid catalog entry for every tier', () => {
           : ACCESSORY_MAP[drop.id];
     assert.ok(inMap, `${tier} ${drop.id}`);
   }
+});
+
+test('Round3: full-tree milestone target matches open node catalog and advisor denominator', () => {
+  assert.equal(SKILL_TREE_NODES.length, 71);
+  const fullTree = MILESTONE_MAP['s_node_70'];
+  assert.ok(fullTree);
+  assert.equal(fullTree.target, SKILL_TREE_NODES.length);
+
+  const p = { ...createInitialProfile(), unlockedSkillIds: SKILL_TREE_NODES.map((n) => n.id) };
+  const rated = evaluateLoadout(p);
+  assert.ok(rated.score >= 0 && rated.score <= 100);
+});
+
+test('Round3: corrupted milestone/region/contract ids and metric keys are whitelisted away', () => {
+  const raw = JSON.stringify({
+    schema: 'tide_erosion_protocol_save',
+    profile: {
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      claimedMilestoneIds: ['bogus_milestone', 'c_kills_10'],
+      clearedRegions: ['bogus_region', 'outskirts_line'],
+      lifetimeStats: { clearedNightmareRegions: ['bogus_region'] },
+      dailyContracts: {
+        dateKey: getTodayDateKey(),
+        progress: { bogusMetric: 99, kills: 5 },
+        claimedIds: ['stale-claim'],
+      },
+    },
+  });
+  const res = importProfileJson(raw);
+  assert.equal(res.ok, true);
+  const p = res.profile!;
+  assert.deepEqual(p.claimedMilestoneIds, ['c_kills_10']);
+  assert.deepEqual(p.clearedRegions, ['outskirts_line']);
+  assert.deepEqual(p.lifetimeStats.clearedNightmareRegions, []);
+  assert.deepEqual(p.dailyContracts.progress, { kills: 5 });
+  assert.deepEqual(p.dailyContracts.claimedIds, []);
+});
+
+test('Round3: auto-equip tolerates level-0 gear index without undefined row crash', () => {
+  const p0 = createInitialProfile();
+  const broken = {
+    ...p0,
+    ownedArmors: { rusted_chest: { level: 0, copies: 3 } },
+    ownedAccessories: { rusted_amulet: { level: 0, copies: 3 } },
+  };
+  const out = autoEquipBestLoadout(broken);
+  assert.ok(out);
+});
+
+test('Round3: module preview mirrors additive stats and hard caps across mirrored fields', () => {
+  const card: ModuleCardDef = {
+    id: 'preview_probe',
+    key: 'thorns',
+    name: '預覽探針',
+    codeName: 'PREVIEW',
+    rarity: 'advanced',
+    description: '',
+    valueLabel: '',
+    stackable: true,
+    delta: {
+      thorns: 400,
+      knockbackResist: 100,
+      lifesteal: 5,
+      probeLuck: 200,
+      critDamage: 1,
+      pierce: 1,
+      ricochet: 1,
+      bonusProjectiles: 1,
+      extraJumps: 1,
+      bossDamagePct: 10,
+      cacheRecoveryPct: 12,
+      arcChainChance: 20,
+      arcChainTargets: 1,
+      igniteChance: 15,
+      igniteDamagePct: 20,
+      freezeChance: 10,
+      projectileSpeedMult: 0.25,
+      regenPct: 3,
+      payloadSize: -0.5,
+      evasion: 30,
+    },
+  };
+  const after = previewStatsWithCard(BASE_PLAYER_STATS, card);
+  assert.equal(after.thorns, STAT_CAPS.thorns);
+  assert.equal(after.knockbackResist, STAT_CAPS.knockbackResist);
+  assert.equal(after.probeLuck, STAT_CAPS.probeLuck);
+  assert.equal(after.evasion, 30);
+  assert.equal(after.lifesteal, 5);
+  assert.equal(after.critDamage, 3);
+  assert.equal(after.pierceBonus, 1);
+  assert.equal(after.ricochetBonus, 1);
+  assert.equal(after.bonusProjectiles, 1);
+  assert.equal(after.extraJumps, 1);
+  assert.equal(after.bossDamagePct, 10);
+  assert.equal(after.cacheRecoveryPct, 12);
+  assert.equal(after.arcChainChance, 20);
+  assert.equal(after.arcChainTargets, 1);
+  assert.equal(after.igniteChance, 15);
+  assert.equal(after.igniteDamagePct, 20);
+  assert.equal(after.freezeChance, 10);
+  assert.equal(after.projectileSpeedMult, 1.25);
+  assert.equal(after.healthRegenPct, 3);
+  assert.equal(after.payloadSize, 1.5);
+  // Null card returns base untouched
+  assert.deepEqual(previewStatsWithCard(BASE_PLAYER_STATS, null), BASE_PLAYER_STATS);
 });

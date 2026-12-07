@@ -5,6 +5,7 @@
 import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
 import { ACCESSORY_MAP, ARMOR_MAP, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
+import type { DailyContractMetric } from '../data/dailyContracts';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import { SKILL_NODE_MAP } from '../data/skillTree';
 import type { ArmorSlot, ChestTier, DifficultyId, WeaponMasteryEntry, WeaponTelemetryItem } from '../data/types';
@@ -221,13 +222,31 @@ function sanitizeEquippedArmor(raw: unknown): Partial<Record<ArmorSlot, string>>
   return out;
 }
 
+const CONTRACT_METRICS: ReadonlySet<DailyContractMetric> = new Set([
+  'kills',
+  'elites',
+  'bosses',
+  'victories',
+  'streak',
+  'damage',
+  'runs',
+]);
+
 function sanitizeProgress(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [metric, value] of Object.entries(raw as Record<string, unknown>)) {
-    out[metric] = finiteInt(value);
+    if (CONTRACT_METRICS.has(metric as DailyContractMetric)) {
+      out[metric] = finiteInt(value);
+    }
   }
   return out;
+}
+
+function sanitizeContractClaimed(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set(generateDailyContracts(getTodayDateKey()).map((c) => c.id));
+  return raw.filter((id): id is string => typeof id === 'string' && valid.has(id));
 }
 
 function sanitizeBestWave(raw: unknown): Record<string, number> {
@@ -318,7 +337,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
         ? {
             dateKey: parsed.dailyContracts.dateKey,
             progress: sanitizeProgress(parsed.dailyContracts.progress),
-            claimedIds: Array.isArray(parsed.dailyContracts.claimedIds) ? parsed.dailyContracts.claimedIds : [],
+            claimedIds: sanitizeContractClaimed(parsed.dailyContracts.claimedIds),
           }
         : {
             dateKey: getTodayDateKey(),
@@ -332,13 +351,9 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     floatingJoystick: Boolean(parsed.floatingJoystick),
     mutedPref: Boolean(parsed.mutedPref),
     highDetailVista: parsed.highDetailVista ?? base.highDetailVista,
-    claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
-      ? parsed.claimedMilestoneIds.filter((id): id is string => typeof id === 'string')
-      : [],
+    claimedMilestoneIds: sanitizeIdList(parsed.claimedMilestoneIds, MILESTONE_MAP),
     regionBestWave: sanitizeBestWave(parsed.regionBestWave),
-    clearedRegions: Array.isArray(parsed.clearedRegions)
-      ? parsed.clearedRegions.filter((id): id is string => typeof id === 'string')
-      : [],
+    clearedRegions: sanitizeIdList(parsed.clearedRegions, REGION_MAP),
     showDamageNumbers: parsed.showDamageNumbers ?? base.showDamageNumbers,
     showRadar: parsed.showRadar ?? base.showRadar,
     ownedChests: {
@@ -363,9 +378,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       chestsOpened: finiteInt(parsedStats.chestsOpened),
       maxKillStreak: finiteInt(parsedStats.maxKillStreak),
       totalDamageDealt: finiteInt(parsedStats.totalDamageDealt),
-      clearedNightmareRegions: Array.isArray(parsedStats.clearedNightmareRegions)
-        ? parsedStats.clearedNightmareRegions.filter((id): id is string => typeof id === 'string')
-        : [],
+      clearedNightmareRegions: sanitizeIdList(parsedStats.clearedNightmareRegions, REGION_MAP),
     },
   };
 }
@@ -858,7 +871,8 @@ export function autoEquipBestLoadout(profile: MetaProfile): MetaProfile {
     for (const [aid, d] of Object.entries(profile.ownedArmors)) {
       const def = ARMOR_MAP[aid];
       if (!def || def.slot !== slot) continue;
-      const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+      const row = def.levels[Math.max(0, Math.min(def.levels.length - 1, d.level - 1))];
+      if (!row) continue;
       const val = row.maxHealth + (row.armor ?? 0) * 15 + (row.evasion ?? 0) * 12;
       if (val > bestVal) {
         bestVal = val;
@@ -876,7 +890,8 @@ export function autoEquipBestLoadout(profile: MetaProfile): MetaProfile {
   for (const [accId, d] of Object.entries(profile.ownedAccessories)) {
     const def = ACCESSORY_MAP[accId];
     if (!def) continue;
-    const row = def.levels[Math.min(def.levels.length - 1, d.level - 1)];
+    const row = def.levels[Math.max(0, Math.min(def.levels.length - 1, d.level - 1))];
+    if (!row) continue;
     const val = row.damagePct + (row.critChance ?? 0) * 2 + (row.attackSpeedPct ?? 0) * 1.5;
     if (def.kind === 'amulet' && val > bestAmuletVal) {
       bestAmuletVal = val;
