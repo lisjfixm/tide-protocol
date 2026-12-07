@@ -1,6 +1,6 @@
 # 潮蚀协议 · Tide Erosion Protocol
 
-僵尸末世尸潮生存动作 RPG 实机原型（v1.7.0）。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
+僵尸末世尸潮生存动作 RPG 实机原型（v1.7.1）。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
 
 ## 设计文档
 

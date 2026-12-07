@@ -29,6 +29,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const padRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
   const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  // 回調以 ref 保存最新引用，避免快照刷新換引用時卸載 cleanup 反覆清零搖桿軸向
+  const onMoveRef = useRef(onMove);
+  onMoveRef.current = onMove;
+  const onJumpDownRef = useRef(onJumpDown);
+  onJumpDownRef.current = onJumpDown;
+  const onJumpUpRef = useRef(onJumpUp);
+  onJumpUpRef.current = onJumpUp;
+  const onSkillRef = useRef(onSkill);
+  onSkillRef.current = onSkill;
   const [knob, setKnob] = useState<{ x: number; y: number; active: boolean }>({
     x: 0,
     y: 0,
@@ -47,9 +56,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
     const norm = clamped / MAX_RADIUS;
     if (norm < 0.12) {
-      onMove(0, 0);
+      onMoveRef.current(0, 0);
     } else {
-      onMove(kx / MAX_RADIUS, ky / MAX_RADIUS);
+      onMoveRef.current(kx / MAX_RADIUS, ky / MAX_RADIUS);
     }
   };
 
@@ -84,7 +93,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     e.stopPropagation();
     activePointerId.current = null;
     setKnob({ x: 0, y: 0, active: false });
-    onMove(0, 0);
+    onMoveRef.current(0, 0);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -92,11 +101,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     }
   };
 
+  // 僅組件卸載時清零一次移動軸向；引用刷新不觸發 cleanup
   useEffect(() => {
     return () => {
-      onMove(0, 0);
+      onMoveRef.current(0, 0);
     };
-  }, [onMove]);
+  }, []);
 
   const ready = skillCooldown <= 0;
 
@@ -151,7 +161,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           onPointerDown={(e) => {
             e.stopPropagation();
             e.preventDefault();
-            onSkill();
+            onSkillRef.current();
           }}
           className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
             ready
@@ -177,7 +187,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             } catch {
               // 忽略模擬事件不支援 capture
             }
-            onJumpDown();
+            onJumpDownRef.current();
           }}
           onPointerUp={(e) => {
             e.stopPropagation();
@@ -186,7 +196,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             } catch {
               // 忽略未捕獲狀態
             }
-            onJumpUp();
+            onJumpUpRef.current();
           }}
           onPointerCancel={(e) => {
             e.stopPropagation();
@@ -195,7 +205,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             } catch {
               // 忽略未捕獲狀態
             }
-            onJumpUp();
+            onJumpUpRef.current();
           }}
           className="w-[74px] h-[74px] sm:w-20 sm:h-20 rounded-full border-2 border-sky-400/90 bg-[#141c26]/92 active:bg-sky-500 active:text-slate-950 text-sky-200 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors shadow-lg"
         >

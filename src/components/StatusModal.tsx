@@ -9,6 +9,7 @@ import { RARITY_COLOR, type ChestTier, type RunStatsSnapshot } from '../game/dat
 import { WEAPON_MAP } from '../game/data/weapons';
 import { IconCredit, IconEye, IconRadar, IconStats, IconTouch } from './Icons';
 import { CornerBrackets } from './TacticalGlyphs';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface StatusModalProps {
   snapshot: RunStatsSnapshot;
@@ -41,6 +42,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   onReturnTitle,
   onContinueEndless,
 }) => {
+  const panelRef = useDialogFocusTrap<HTMLDivElement>();
   const isPause = snapshot.phase === 'paused';
   const isVictory = snapshot.phase === 'victory';
   const region = REGION_MAP[snapshot.regionId];
@@ -74,7 +76,11 @@ export const StatusModal: React.FC<StatusModalProps> = ({
       aria-label={title}
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-4"
     >
-      <div className="animate-modal-enter relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="animate-modal-enter relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll outline-none"
+      >
         <CornerBrackets color={accentColor} />
         <div
           className="absolute top-0 left-0 right-0 h-[2px]"

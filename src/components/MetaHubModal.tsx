@@ -19,6 +19,7 @@ import {
   IconWeapon,
 } from './Icons';
 import { RegionSelectPanel } from './RegionSelectPanel';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 import { SkillTreePanel } from './SkillTreePanel';
 import { SupplyChestPanel } from './SupplyChestPanel';
 import type { MetaTab } from './TitleOverlay';
@@ -81,6 +82,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onResetProfile,
 }) => {
   const [tab, setTab] = useState<MetaTab>(initialTab);
+  const panelRef = useDialogFocusTrap<HTMLDivElement>();
 
   // 彈窗以不同入口重開時，同步到對應分頁
   useEffect(() => {
@@ -107,7 +109,11 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
       aria-label="作戰整備與元進度中心"
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-2 sm:p-4 md:p-6"
     >
-      <div className="animate-modal-enter relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="animate-modal-enter relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden outline-none"
+      >
         {/* 頂部戰術導覽與資產列 */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0a0e13]">
           <div className="flex items-center gap-1.5 overflow-x-auto">

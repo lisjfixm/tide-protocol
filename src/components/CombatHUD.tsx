@@ -313,7 +313,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         {/* 區域首領血條（含狂暴階段與多體聚合標記） */}
         {snapshot.bossActive && (
           <div
-            className={`w-full min-w-[240px] bg-[#160d0f]/92 border px-3.5 py-2 shadow-lg ${
+            className={`w-full sm:min-w-[240px] bg-[#160d0f]/92 border px-3.5 py-2 shadow-lg ${
               snapshot.bossActive.enraged ? 'border-red-500' : 'border-red-700/80'
             }`}
           >
@@ -673,7 +673,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
 
       {/* 已裝備自動武器列（附底部 2px 冷卻進度微條） */}
       <div
-        className={`fixed bottom-2.5 sm:bottom-4 flex items-center gap-1.5 sm:gap-2 ${
+        className={`fixed bottom-2.5 sm:bottom-4 flex items-center gap-1.5 sm:gap-2 max-w-[96vw] overflow-x-auto ${
           showTouchControls ? 'left-1/2 -translate-x-1/2' : 'left-4'
         }`}
       >
@@ -685,7 +685,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           return (
             <div
               key={wid}
-              className="relative bg-[#0e1217]/88 border border-slate-700/75 px-2 py-1 sm:px-3 sm:py-1.5 flex flex-col gap-0.5 min-w-[66px] sm:min-w-[104px] overflow-hidden"
+              className="relative bg-[#0e1217]/88 border border-slate-700/75 px-2 py-1 sm:px-3 sm:py-1.5 flex flex-col gap-0.5 min-w-[52px] sm:min-w-[104px] overflow-hidden shrink-0"
             >
               <div className="flex items-center justify-between gap-1.5 text-[11px] sm:text-xs">
                 <span className="font-semibold truncate" style={{ color: RARITY_COLOR[w.rarity] }}>

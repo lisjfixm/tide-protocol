@@ -19,6 +19,7 @@ import { WEAPON_MAP } from '../game/data/weapons';
 import { computeTierWeights } from '../game/logic/modulePool';
 import { IconReroll } from './Icons';
 import { CornerBrackets, ModuleSchematicSvg } from './TacticalGlyphs';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface ModuleSelectModalProps {
   level: number;
@@ -44,21 +45,55 @@ const PAIR_ELEMENTS: Record<string, ElementType[]> = {
   nullToxin: ['null', 'toxin'],
 };
 
-function previewStatsWithCard(base: PlayerStats, card: ModuleCardDef | null): PlayerStats {
+export function previewStatsWithCard(base: PlayerStats, card: ModuleCardDef | null): PlayerStats {
   if (!card) return base;
   const d = card.delta;
+  const capped = (cap: number | undefined, value: number) =>
+    cap === undefined ? Math.max(0, value) : Math.min(cap, Math.max(0, value));
   return {
     ...base,
     maxHealth: d.maxHealthMult ? Math.round(base.maxHealth * (1 + d.maxHealthMult)) : base.maxHealth,
     damageMult: d.damageMult ? Number((base.damageMult + d.damageMult).toFixed(2)) : base.damageMult,
     critChance: d.critChance ? Math.min(100, base.critChance + d.critChance) : base.critChance,
+    critDamage: d.critDamage ? Number((base.critDamage + d.critDamage).toFixed(2)) : base.critDamage,
     attackSpeedPct: d.attackSpeedPct ? base.attackSpeedPct + d.attackSpeedPct : base.attackSpeedPct,
-    armor: d.armor ? Math.min(STAT_CAPS.armor, base.armor + d.armor) : base.armor,
-    evasion: d.evasion ? Math.min(STAT_CAPS.evasion, base.evasion + d.evasion) : base.evasion,
+    armor: d.armor ? capped(STAT_CAPS.armor, base.armor + d.armor) : base.armor,
+    evasion: d.evasion ? capped(STAT_CAPS.evasion, base.evasion + d.evasion) : base.evasion,
+    thorns: d.thorns ? capped(STAT_CAPS.thorns, base.thorns + d.thorns) : base.thorns,
+    knockbackResist: d.knockbackResist
+      ? capped(STAT_CAPS.knockbackResist, base.knockbackResist + d.knockbackResist)
+      : base.knockbackResist,
+    lifesteal: d.lifesteal ? base.lifesteal + d.lifesteal : base.lifesteal,
     moveSpeedMult: d.moveSpeedMult
       ? Math.max(0.45, Number((base.moveSpeedMult + d.moveSpeedMult).toFixed(2)))
       : base.moveSpeedMult,
-    probeLuck: d.probeLuck ? Math.min(STAT_CAPS.probeLuck, base.probeLuck + d.probeLuck) : base.probeLuck,
+    projectileSpeedMult: d.projectileSpeedMult
+      ? Number((base.projectileSpeedMult + d.projectileSpeedMult).toFixed(2))
+      : base.projectileSpeedMult,
+    healthRegenPct: d.regenPct ? base.healthRegenPct + d.regenPct : base.healthRegenPct,
+    payloadSize: d.payloadSize ? Math.max(0.5, base.payloadSize + d.payloadSize) : base.payloadSize,
+    probeLuck: d.probeLuck
+      ? capped(STAT_CAPS.probeLuck, base.probeLuck + d.probeLuck)
+      : base.probeLuck,
+    pierceBonus: d.pierce ? base.pierceBonus + d.pierce : base.pierceBonus,
+    ricochetBonus: d.ricochet ? base.ricochetBonus + d.ricochet : base.ricochetBonus,
+    bonusProjectiles: d.bonusProjectiles
+      ? base.bonusProjectiles + d.bonusProjectiles
+      : base.bonusProjectiles,
+    extraJumps: d.extraJumps ? base.extraJumps + d.extraJumps : base.extraJumps,
+    bossDamagePct: d.bossDamagePct ? base.bossDamagePct + d.bossDamagePct : base.bossDamagePct,
+    cacheRecoveryPct: d.cacheRecoveryPct
+      ? base.cacheRecoveryPct + d.cacheRecoveryPct
+      : base.cacheRecoveryPct,
+    arcChainChance: d.arcChainChance ? base.arcChainChance + d.arcChainChance : base.arcChainChance,
+    arcChainTargets: d.arcChainTargets
+      ? base.arcChainTargets + d.arcChainTargets
+      : base.arcChainTargets,
+    igniteChance: d.igniteChance ? base.igniteChance + d.igniteChance : base.igniteChance,
+    igniteDamagePct: d.igniteDamagePct
+      ? base.igniteDamagePct + d.igniteDamagePct
+      : base.igniteDamagePct,
+    freezeChance: d.freezeChance ? base.freezeChance + d.freezeChance : base.freezeChance,
   };
 }
 
@@ -77,6 +112,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
 }) => {
   const [focusedIdx, setFocusedIdx] = useState<number>(0);
   const [inputReady, setInputReady] = useState<boolean>(false);
+  const panelRef = useDialogFocusTrap<HTMLDivElement>();
 
   // 220ms 進場防誤觸鎖定（避免戰鬥中切換升級瞬間誤按）
   useEffect(() => {
@@ -169,7 +205,11 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
       data-testid="module-select-modal"
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-3 sm:p-5 overflow-y-auto"
     >
-      <div className="animate-modal-enter relative w-full max-w-[980px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="animate-modal-enter relative w-full max-w-[980px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto outline-none"
+      >
         <CornerBrackets color="rgba(245,158,11,0.6)" />
         <div className="h-[2px] w-full bg-amber-500" />
 
@@ -386,9 +426,28 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
             <PreviewStat label="結構" before={currentStats.maxHealth} after={previewStats.maxHealth} />
             <PreviewStat label="輸出" before={currentStats.damageMult} after={previewStats.damageMult} prefix="x" fixed={2} />
             <PreviewStat label="暴擊" before={currentStats.critChance} after={previewStats.critChance} suffix="%" />
+            <PreviewStat label="暴擊傷害" before={currentStats.critDamage} after={previewStats.critDamage} prefix="x" fixed={2} />
             <PreviewStat label="射速" before={currentStats.attackSpeedPct} after={previewStats.attackSpeedPct} suffix="%" />
             <PreviewStat label="鍍層" before={currentStats.armor} after={previewStats.armor} suffix="%" cap={STAT_CAPS.armor} />
+            <PreviewStat label="規避" before={currentStats.evasion} after={previewStats.evasion} suffix="%" cap={STAT_CAPS.evasion} />
+            <PreviewStat label="反蝕" before={currentStats.thorns} after={previewStats.thorns} suffix="%" cap={STAT_CAPS.thorns} />
+            <PreviewStat label="抗衝擊" before={currentStats.knockbackResist} after={previewStats.knockbackResist} suffix="%" cap={STAT_CAPS.knockbackResist} />
+            <PreviewStat label="汲取" before={currentStats.lifesteal} after={previewStats.lifesteal} suffix="%" />
             <PreviewStat label="機動" before={currentStats.moveSpeedMult} after={previewStats.moveSpeedMult} prefix="x" fixed={2} />
+            <PreviewStat label="彈速" before={currentStats.projectileSpeedMult} after={previewStats.projectileSpeedMult} prefix="x" fixed={2} />
+            <PreviewStat label="自癒" before={currentStats.healthRegenPct} after={previewStats.healthRegenPct} suffix="%" />
+            <PreviewStat label="載荷" before={currentStats.payloadSize} after={previewStats.payloadSize} prefix="x" fixed={1} />
+            <PreviewStat label="貫穿" before={currentStats.pierceBonus} after={previewStats.pierceBonus} />
+            <PreviewStat label="彈跳" before={currentStats.ricochetBonus} after={previewStats.ricochetBonus} />
+            <PreviewStat label="額外彈道" before={currentStats.bonusProjectiles} after={previewStats.bonusProjectiles} />
+            <PreviewStat label="跳躍" before={currentStats.extraJumps} after={previewStats.extraJumps} />
+            <PreviewStat label="首領傷害" before={currentStats.bossDamagePct} after={previewStats.bossDamagePct} suffix="%" />
+            <PreviewStat label="回收" before={currentStats.cacheRecoveryPct} after={previewStats.cacheRecoveryPct} suffix="%" />
+            <PreviewStat label="鏈電機率" before={currentStats.arcChainChance} after={previewStats.arcChainChance} suffix="%" />
+            <PreviewStat label="鏈電目標" before={currentStats.arcChainTargets} after={previewStats.arcChainTargets} />
+            <PreviewStat label="引燃機率" before={currentStats.igniteChance} after={previewStats.igniteChance} suffix="%" />
+            <PreviewStat label="引燃傷害" before={currentStats.igniteDamagePct} after={previewStats.igniteDamagePct} suffix="%" />
+            <PreviewStat label="冰凍機率" before={currentStats.freezeChance} after={previewStats.freezeChance} suffix="%" />
             <PreviewStat label="偵測" before={currentStats.probeLuck} after={previewStats.probeLuck} suffix="%" cap={STAT_CAPS.probeLuck} />
           </div>
         </div>
