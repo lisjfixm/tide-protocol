@@ -184,6 +184,14 @@ export default function App() {
     commitProfile((prev) => ({ ...prev, mutedPref: next }));
   }, [commitProfile]);
 
+  // 引擎內按 M 切靜音後，把即時音訊狀態回寫存檔偏好，避免重啟後分叉
+  useEffect(() => {
+    if (!snapshot) return;
+    if (snapshot.muted !== profileRef.current.mutedPref) {
+      commitProfile((prev) => ({ ...prev, mutedPref: snapshot.muted }));
+    }
+  }, [snapshot?.muted, commitProfile]);
+
   const handleToggleVistaDetail = useCallback(() => {
     commitProfile((prev) => {
       const nextVal = !prev.highDetailVista;

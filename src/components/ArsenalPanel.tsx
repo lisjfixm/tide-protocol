@@ -319,7 +319,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
       if (row.attackSpeedPct) secParts.push(`+${row.attackSpeedPct}% 射速`);
       if (row.lifesteal) secParts.push(`+${row.lifesteal}% 汲取`);
       if (row.healthRegen) secParts.push(`+${row.healthRegen} 自癒`);
-      if (row.moveSpeed) secParts.push(`+${row.moveSpeed}% 機動`);
+      if (row.moveSpeed) secParts.push(`+${Math.round(row.moveSpeed * 100)}% 機動`);
 
       list.push({
         key: `acc:${id}`,
