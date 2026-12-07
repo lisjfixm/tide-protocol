@@ -18,6 +18,7 @@ import {
   type RadarSnapshot,
   type RegionDef,
   type RunStatsSnapshot,
+  TERMINAL_COSTS,
   type WeaponTelemetryItem,
 } from '../data/types';
 import { SpatialHashGrid } from '../logic/spatialGrid';
@@ -224,6 +225,8 @@ export class TideGameEngine {
     difficulty: DifficultyId;
     isEndless?: boolean;
     weaponTelemetry: WeaponTelemetryItem[];
+    /** 無盡續戰二次結算不重複計入出戰次數（擊殺／傷害已歸零） */
+    countsAsRun?: boolean;
   }) => void;
 
   private survivor: SurvivorRig | null = null;
@@ -920,7 +923,7 @@ export class TideGameEngine {
   public sandboxSpawnUnit(archetype: EnemyArchetype, elite = false) {
     if (!this.isSandbox || this.phase !== 'playing') return;
     if (archetype === 'boss') {
-      const firstBoss = this.currentRegion.bosses[0] ?? { bossId: 'husk_alpha', name: '異變巨骸' };
+      const firstBoss = this.currentRegion.bosses[0] ?? { bossId: 'husk_alpha', name: '尸潮首領' };
       this.spawnBoss(firstBoss.bossId, firstBoss.name);
       this.sound.playBossHorn();
       this.emitSnapshot();
@@ -957,7 +960,7 @@ export class TideGameEngine {
   public sandboxSpawnBossRush() {
     if (!this.isSandbox || this.phase !== 'playing') return;
     const rushList: { id: string; name: string }[] = [
-      { id: 'husk_alpha', name: '異變巨骸' },
+      { id: 'husk_alpha', name: '尸潮首領' },
       { id: 'frost_warlord', name: '霜王' },
       { id: 'magma_overlord', name: '熔王' },
     ];
@@ -1056,6 +1059,8 @@ export class TideGameEngine {
     this.runCredits = 0;
     this.backupCoreUsed = false;
     this.defeatBeatTimer = 0;
+    this.hitstopTimer = 0;
+    this.trauma = 0;
     this.rewardApplied = false;
     this.rewardSummary = undefined;
     this.classSkillCooldown = 0;
@@ -1124,6 +1129,8 @@ export class TideGameEngine {
     this.hazardWarning = null;
     this.waveBanner = null;
     this.dragPointerId = null;
+    this.hitstopTimer = 0;
+    this.trauma = 0;
     if (this.survivor) {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
@@ -1149,8 +1156,7 @@ export class TideGameEngine {
   /** Section 29：戰地終端購買現場支援（消耗本局 runCredits） */
   public purchaseFieldTerminal(kind: 'heal' | 'reroll' | 'banish' | 'shield') {
     if (!this.fieldTerminalOpen) return;
-    const costs = { heal: 18, reroll: 22, banish: 20, shield: 16 };
-    const cost = costs[kind];
+    const cost = TERMINAL_COSTS[kind];
     if (this.runCredits < cost) return;
     this.runCredits -= cost;
     if (kind === 'heal') {
@@ -3463,6 +3469,8 @@ export class TideGameEngine {
         this.sound.playDefeat();
         this.input.clearAll();
         this.syncBodyState();
+        // 續戰敗戰不沿用首場勝利獎勵摘要，避免敗戰畫面列出上一場 CR／補給箱
+        this.rewardSummary = undefined;
         this.onRunComplete({
           creditsEarned: this.runCredits,
           chestsEarned: {},
@@ -3477,6 +3485,7 @@ export class TideGameEngine {
           regionId: this.currentRegion.id,
           difficulty: this.profile.selectedDifficulty,
           isEndless: this.isEndless,
+          countsAsRun: false,
           weaponTelemetry: this.profile.equippedWeaponIds.map((weaponId) => ({
             weaponId,
             damage: 0,
@@ -3676,7 +3685,13 @@ export class TideGameEngine {
         this.waveRestTimer > 0 &&
         (this.isEndless || this.wave < this.currentRegion.targetWaves),
       fieldTerminal: this.fieldTerminalOpen
-        ? { runCredits: this.runCredits, healCost: 18, rerollCost: 22, banishCost: 20, shieldCost: 16 }
+        ? {
+            runCredits: this.runCredits,
+            healCost: TERMINAL_COSTS.heal,
+            rerollCost: TERMINAL_COSTS.reroll,
+            banishCost: TERMINAL_COSTS.banish,
+            shieldCost: TERMINAL_COSTS.shield,
+          }
         : null,
       perf: this.showPerfTelemetry
         ? {
