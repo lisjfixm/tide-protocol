@@ -33,6 +33,13 @@ export class SoundSynth {
 
   public setMuted(m: boolean) {
     this.muted = m;
+    if (this.ctx) {
+      if (m) {
+        this.ctx.suspend().catch(() => {});
+      } else {
+        this.ctx.resume().catch(() => {});
+      }
+    }
   }
 
   public isMuted(): boolean {

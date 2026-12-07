@@ -322,6 +322,8 @@ export class TideGameEngine {
   private statusAuraMesh: THREE.Mesh | null = null;
   private sanctuaryTimer = 0;
   private fieldTerminalOpen = false;
+  /** 空投模組獎勵被戰地終端中斷時，待終端關閉後補發升級選卡 */
+  private pendingPodModule = false;
   private showPerfTelemetry = false;
   private smoothFrameMs = 16.6;
   private lastSynergyPopupSec = -10;
@@ -539,6 +541,7 @@ export class TideGameEngine {
     if (!this.regionScene) return;
     if (this.survivor) {
       this.combatGroup.remove(this.survivor.root);
+      this.survivor.disposeUnique();
       this.survivor = null;
     }
     const chestId = this.profile.equippedArmor.chest;
@@ -565,6 +568,7 @@ export class TideGameEngine {
     }
     if (this.survivor) {
       this.combatGroup.remove(this.survivor.root);
+      this.survivor.disposeUnique();
       this.survivor = null;
     }
 
@@ -945,12 +949,8 @@ export class TideGameEngine {
 
   public sandboxClearField() {
     if (!this.isSandbox) return;
-    for (const e of this.enemies) {
-      this.combatGroup.remove(e.rig.root);
-      this.rigPool.release(e.rig);
-      this.disposeTelegraphRing(e.telegraphRing);
-    }
-    this.enemies = [];
+    // 複用完整實體清理，連同投射物／地帶／掉落物／光束／無人機／空投一併清除
+    this.clearCombatEntities();
     this.waveSpawnRemaining = 0;
     this.emitSnapshot();
   }
@@ -976,6 +976,7 @@ export class TideGameEngine {
     this.introCamTimer = 0.8;
     this.sanctuaryTimer = 0;
     this.fieldTerminalOpen = false;
+    this.pendingPodModule = false;
     this.lastSynergyPopupSec = -10;
     this.waveVacuumActive = false;
     this.input.clearAll();
@@ -1083,6 +1084,10 @@ export class TideGameEngine {
     this.input.clearAll();
     this.phase = 'title';
     this.pendingChoices = null;
+    this.fieldTerminalOpen = false;
+    this.pendingPodModule = false;
+    this.weaponCooldowns = {};
+    this.weaponMaxCooldowns = {};
     this.hazardWarning = null;
     this.waveBanner = null;
     if (this.survivor) {
@@ -1139,6 +1144,12 @@ export class TideGameEngine {
     if (this.phase === 'paused') {
       this.phase = 'playing';
       this.syncBodyState();
+    }
+    // 補發被終端中斷的空投模組獎勵
+    if (this.pendingPodModule) {
+      this.pendingPodModule = false;
+      this.triggerLevelUp(true);
+      return;
     }
     this.emitSnapshot();
   }
@@ -1208,7 +1219,6 @@ export class TideGameEngine {
   /** 戰術重骰：每局提供 1 次免費重骰，嚴格沿用附錄 A 抽池權重 */
   public rerollModuleChoices() {
     if (this.phase !== 'levelup' || this.rerollsLeft <= 0) return;
-    this.rerollsLeft -= 1;
     const rolled = rollModuleChoices({
       level: this.level,
       stats: this.stats,
@@ -1217,6 +1227,12 @@ export class TideGameEngine {
       missesSinceAdvanced: this.missesSinceAdvanced,
       missesSinceElite: this.missesSinceElite,
     });
+    // 補抽為空時不退還次數也不清空原選項，保持彈窗可結束
+    if (rolled.choices.length === 0) {
+      this.emitSnapshot();
+      return;
+    }
+    this.rerollsLeft -= 1;
     this.missesSinceAdvanced = rolled.nextMissesSinceAdvanced;
     this.missesSinceElite = rolled.nextMissesSinceElite;
     this.pendingChoices = rolled.choices;
@@ -1229,9 +1245,6 @@ export class TideGameEngine {
     if (this.phase !== 'levelup' || this.banishesLeft <= 0 || !this.pendingChoices) return;
     const idx = this.pendingChoices.findIndex((c) => c.id === cardId);
     if (idx < 0) return;
-
-    this.banishesLeft -= 1;
-    this.banishedCardIds.add(cardId);
 
     const excludeSet = new Set(this.banishedCardIds);
     for (const c of this.pendingChoices) excludeSet.add(c.id);
@@ -1247,12 +1260,16 @@ export class TideGameEngine {
       },
       1,
     );
-    const nextChoices = [...this.pendingChoices];
-    if (replacement.choices[0]) {
-      nextChoices[idx] = replacement.choices[0];
-    } else {
-      nextChoices.splice(idx, 1);
+    // 補抽為空時放棄本次放逐：不消耗次數、不移除原選項，避免列表清空死鎖
+    if (!replacement.choices[0]) {
+      this.emitSnapshot();
+      return;
     }
+
+    this.banishesLeft -= 1;
+    this.banishedCardIds.add(cardId);
+    const nextChoices = [...this.pendingChoices];
+    nextChoices[idx] = replacement.choices[0];
     this.pendingChoices = nextChoices;
     this.sound.playReroll();
     this.emitSnapshot();
@@ -2221,7 +2238,7 @@ export class TideGameEngine {
 
   private spawnInfected(forcedArchetype?: EnemyArchetype, customPos?: { x: number; z: number }) {
     if (!this.regionScene) return;
-    const diff = DIFFICULTIES[this.profile.selectedDifficulty];
+    const diff = DIFFICULTIES[this.profile.selectedDifficulty] ?? DIFFICULTIES.normal;
     const regionScale = 1 + (this.currentRegion.index - 1) * 0.55;
     const waveScale = 1 + (this.wave - 1) * 0.24;
 
@@ -2315,7 +2332,7 @@ export class TideGameEngine {
 
   private spawnBoss(bossId: string, bossName: string, splitDepth = 0, customPos?: { x: number; z: number }) {
     if (!this.regionScene) return;
-    const diff = DIFFICULTIES[this.profile.selectedDifficulty];
+    const diff = DIFFICULTIES[this.profile.selectedDifficulty] ?? DIFFICULTIES.normal;
     const regionScale = 1 + (this.currentRegion.index - 1) * 0.75;
     const scale = splitDepth > 0 ? Math.max(0.45, 1 - splitDepth * 0.22) : 1.0;
     const pos = customPos ?? this.pickSpawnPosition();
@@ -3304,14 +3321,8 @@ export class TideGameEngine {
         this.disposeSupplyPod();
         this.sound.playChestOpen();
         this.particles.burst(px, 1.0, pz, 24, 0x22d3ee, 7, 0.22, 0.5, 8);
-        if (this.wave % 6 === 0 && this.runCredits >= 18) {
-          this.fieldTerminalOpen = true;
-          this.phase = 'paused';
-          this.input.clearAll();
-          this.syncBodyState();
-          this.emitSnapshot();
-          return;
-        }
+
+        // 先結算空投本身獎勵，再決定是否開啟戰地終端，避免獎勵被終端分支跳過
         if (reward === 'credits') {
           const bonusCr = 12 + this.wave * 4;
           this.runCredits += bonusCr;
@@ -3320,7 +3331,20 @@ export class TideGameEngine {
           const healAmt = Math.round(this.maxHp * 0.4);
           this.hp = Math.min(this.maxHp, this.hp + healAmt);
           this.spawnCombatPopup(px, 2.2, pz, `+${healAmt} 修復`, 'heal');
-        } else {
+        }
+
+        if (this.wave % 6 === 0 && this.runCredits >= 18) {
+          // 模組獎勵延到終端關閉後補發，避免與終端暫停狀態搶階段
+          if (reward === 'module') this.pendingPodModule = true;
+          this.fieldTerminalOpen = true;
+          this.phase = 'paused';
+          this.input.clearAll();
+          this.syncBodyState();
+          this.emitSnapshot();
+          return;
+        }
+
+        if (reward === 'module') {
           this.spawnCombatPopup(px, 2.2, pz, '額外模組解鎖', 'revive');
           this.triggerLevelUp(true);
         }
@@ -3359,8 +3383,17 @@ export class TideGameEngine {
     });
     this.missesSinceAdvanced = rolled.nextMissesSinceAdvanced;
     this.missesSinceElite = rolled.nextMissesSinceElite;
-    this.pendingChoices = rolled.choices;
 
+    // 抽池耗盡（屬性全滿／不可疊加已擁有／全遭放逐）時不進入選卡彈窗，避免無出口死鎖
+    if (rolled.choices.length === 0) {
+      this.pendingChoices = null;
+      this.phase = 'playing';
+      this.syncBodyState();
+      this.emitSnapshot();
+      return;
+    }
+
+    this.pendingChoices = rolled.choices;
     this.sound.playLevelUp();
     this.phase = 'levelup';
     this.input.clearAll();
@@ -3618,6 +3651,7 @@ export class TideGameEngine {
     this.input.detach();
     this.detachCameraPointerControls();
     this.clearCombatEntities();
+    this.rigPool.disposeAll();
     for (const mat of this.projMatCache.values()) mat.dispose();
     this.projMatCache.clear();
     for (const mat of this.pickupMatCache.values()) mat.dispose();

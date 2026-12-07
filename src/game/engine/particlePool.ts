@@ -87,7 +87,8 @@ export class ParticlePool {
       slot.vy = (0.35 + Math.random() * 0.85) * speed * 0.7;
       slot.vz = Math.sin(angle) * spd;
       slot.age = 0;
-      slot.life = life * (0.75 + Math.random() * 0.45);
+      const safeLife = Number.isFinite(life) && life > 0.05 ? life : 0.45;
+      slot.life = safeLife * (0.75 + Math.random() * 0.45);
       slot.size = size * (0.7 + Math.random() * 0.6);
       slot.gravity = gravity;
       slot.color.setHex(colorHex);
@@ -137,8 +138,10 @@ export class ParticlePool {
       _dummy.scale.setScalar(0.0001);
       _dummy.updateMatrix();
       this.mesh.setMatrixAt(i, _dummy.matrix);
+      this.mesh.setColorAt(i, this.slots[i].color.setHex(0xffffff));
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   public dispose() {

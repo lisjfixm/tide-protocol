@@ -34,6 +34,10 @@ export class InputHub {
   };
 
   private readonly onKeyUp = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      return;
+    }
     const code = e.code;
     if (code === 'Space' && this.held.has('Space')) {
       this.jumpReleasedThisFrame = true;
