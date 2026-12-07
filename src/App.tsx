@@ -116,6 +116,7 @@ export default function App() {
             isEndless: Boolean(res.isEndless),
             timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
           };
+          const countsAsRun = res.countsAsRun !== false;
           const baseUpdated: MetaProfile = {
             ...prev,
             credits: prev.credits + res.creditsEarned,
@@ -125,10 +126,10 @@ export default function App() {
               ...(prev.regionBestWave ?? {}),
               [res.regionId]: Math.max(prev.regionBestWave?.[res.regionId] ?? 0, res.wave),
             },
-            recentRuns: [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10),
+            recentRuns: countsAsRun ? [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10) : (prev.recentRuns ?? []),
             lifetimeStats: {
               ...prev.lifetimeStats,
-              runs: prev.lifetimeStats.runs + 1,
+              runs: prev.lifetimeStats.runs + (countsAsRun ? 1 : 0),
               victories: prev.lifetimeStats.victories + (res.victory ? 1 : 0),
               totalKills: prev.lifetimeStats.totalKills + res.kills,
               elitesKilled: (prev.lifetimeStats.elitesKilled ?? 0) + res.elitesKilled,
@@ -148,6 +149,7 @@ export default function App() {
             damageDealt: res.damageDealt,
             victory: res.victory,
             weaponTelemetry: res.weaponTelemetry ?? [],
+            countsAsRun,
           });
         });
       },

@@ -27,11 +27,11 @@ const ELEMENT_RESONANCE_PAIRS: {
   b: ElementType;
   pairLabel: string;
 }[] = [
-  { id: 'thermal_gust', name: '炙風共振', a: 'heat', b: 'wind', pairLabel: '熱 + 風' },
-  { id: 'cryo_aqua', name: '冰水流凝', a: 'cryo', b: 'aqua', pairLabel: '冷 + 水' },
-  { id: 'geo_terra', name: '岩植共生', a: 'geo', b: 'terra', pairLabel: '岩 + 植' },
-  { id: 'arc_steel', name: '電鋼聯導', a: 'arc', b: 'steel', pairLabel: '電 + 鋼' },
-  { id: 'null_toxin', name: '暗毒侵蝕', a: 'null', b: 'toxin', pairLabel: '暗 + 毒' },
+  { id: 'thermal_gust', name: '炙風', a: 'heat', b: 'wind', pairLabel: '熱 + 風' },
+  { id: 'cryo_aqua', name: '冰水聯', a: 'cryo', b: 'aqua', pairLabel: '冷 + 水' },
+  { id: 'geo_terra', name: '岩土聯', a: 'geo', b: 'terra', pairLabel: '岩 + 植' },
+  { id: 'arc_steel', name: '電弧聯', a: 'arc', b: 'steel', pairLabel: '電 + 鋼' },
+  { id: 'null_toxin', name: '暗蝕聯', a: 'null', b: 'toxin', pairLabel: '暗 + 毒' },
 ];
 
 const ARCHETYPE_META: Record<LoadoutArchetype, { label: string; recommendation: string }> = {

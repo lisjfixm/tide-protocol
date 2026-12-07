@@ -923,9 +923,12 @@ export function recordRunMasteryAndContracts(
     damageDealt: number;
     victory: boolean;
     weaponTelemetry: WeaponTelemetryItem[];
+    /** 續戰二次結算不重複計入出戰次數（擊殺／傷害已歸零） */
+    countsAsRun?: boolean;
   },
   dateKey = getTodayDateKey(),
 ): MetaProfile {
+  const countsAsRun = params.countsAsRun !== false;
   const nextMastery: Record<string, WeaponMasteryEntry> = { ...(profile.weaponMastery ?? {}) };
   for (const item of params.weaponTelemetry) {
     if (!item || typeof item.weaponId !== 'string' || !WEAPON_MAP[item.weaponId]) continue;
@@ -935,7 +938,7 @@ export function recordRunMasteryAndContracts(
     nextMastery[item.weaponId] = {
       totalDamage: prev.totalDamage + damage,
       totalKills: prev.totalKills + kills,
-      runsUsed: prev.runsUsed + 1,
+      runsUsed: prev.runsUsed + (countsAsRun ? 1 : 0),
     };
   }
 
@@ -950,7 +953,7 @@ export function recordRunMasteryAndContracts(
   nextProg.victories = finiteInt((nextProg.victories ?? 0) + (params.victory ? 1 : 0));
   nextProg.streak = Math.max(nextProg.streak ?? 0, finiteInt(params.maxKillStreak));
   nextProg.damage = finiteInt((nextProg.damage ?? 0) + params.damageDealt);
-  nextProg.runs = finiteInt((nextProg.runs ?? 0) + 1);
+  nextProg.runs = finiteInt((nextProg.runs ?? 0) + (countsAsRun ? 1 : 0));
 
   return {
     ...profile,

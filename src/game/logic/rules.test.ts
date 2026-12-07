@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BASE_PLAYER_STATS, STAT_CAPS, type ModuleCardDef } from '../data/types';
+import {
+  BASE_PLAYER_STATS,
+  STAT_CAPS,
+  TERMINAL_COSTS,
+  type ElementPairKey,
+  type ModuleCardDef,
+} from '../data/types';
 import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
 import { computeTierWeights, getCardIntraWeight, rollModuleChoices } from './modulePool';
@@ -818,4 +824,57 @@ test('Round3: module preview mirrors additive stats and hard caps across mirrore
   assert.equal(after.payloadSize, 1.5);
   // Null card returns base untouched
   assert.deepEqual(previewStatsWithCard(BASE_PLAYER_STATS, null), BASE_PLAYER_STATS);
+});
+
+test('Round4: continuation completion with countsAsRun=false does not double-count run counters', () => {
+  const p0 = createInitialProfile();
+  const seeded = {
+    ...p0,
+    weaponMastery: { standard_blade: { totalDamage: 100, totalKills: 10, runsUsed: 2 } },
+  };
+  const telemetry = [{ weaponId: 'standard_blade', damage: 0, kills: 0 }];
+  const baseParams = {
+    kills: 0,
+    elitesKilled: 0,
+    bossesKilled: 0,
+    maxKillStreak: 0,
+    damageDealt: 0,
+    victory: false,
+    weaponTelemetry: telemetry,
+  };
+
+  const continued = recordRunMasteryAndContracts(seeded, { ...baseParams, countsAsRun: false });
+  assert.equal(continued.weaponMastery.standard_blade.runsUsed, 2);
+  assert.equal(continued.dailyContracts.progress.runs, 0);
+
+  const normal = recordRunMasteryAndContracts(seeded, { ...baseParams, countsAsRun: true });
+  assert.equal(normal.weaponMastery.standard_blade.runsUsed, 3);
+  assert.equal(normal.dailyContracts.progress.runs, 1);
+});
+
+test('Round4: module elementPair keys stay within the ElementPairKey union', () => {
+  const valid: ElementPairKey[] = ['thermalGust', 'cryoAqua', 'geoTerra', 'arcConductor', 'nullToxin'];
+  for (const card of MODULE_CARDS) {
+    if (card.delta.elementPair) {
+      assert.ok(valid.includes(card.delta.elementPair.pair), `${card.id} bad pair`);
+    }
+  }
+});
+
+test('Round4: advisor resonance pair labels match GDD module card naming', () => {
+  const base = createInitialProfile();
+  const paired = evaluateLoadout({
+    ...base,
+    ownedWeapons: {
+      ...base.ownedWeapons,
+      pyro_staff: { level: 1, copies: 1 },
+      rail_bow: { level: 1, copies: 1 },
+    },
+    equippedWeaponIds: ['pyro_staff', 'rail_bow'],
+  });
+  assert.deepEqual(paired.resonancePairs.map((p) => p.name), ['炙風']);
+});
+
+test('Round4: terminal support costs share a single-source constant', () => {
+  assert.deepEqual(TERMINAL_COSTS, { heal: 18, reroll: 22, banish: 20, shield: 16 });
 });

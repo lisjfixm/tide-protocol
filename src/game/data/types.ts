@@ -53,6 +53,22 @@ export type ElementType =
   | 'null'
   | 'toxin';
 
+/** 元素聯組鍵（與 stats.ts ELEMENT_PAIR_LOOKUP 一一對應） */
+export type ElementPairKey =
+  | 'thermalGust'
+  | 'cryoAqua'
+  | 'geoTerra'
+  | 'arcConductor'
+  | 'nullToxin';
+
+/** 戰地終端四項現場支援價格（引擎扣款與 HUD 快照同一來源） */
+export const TERMINAL_COSTS = {
+  heal: 18,
+  reroll: 22,
+  banish: 20,
+  shield: 16,
+} as const;
+
 export const ELEMENT_LABEL: Record<ElementType, string> = {
   heat: '熱',
   wind: '風',
@@ -289,7 +305,7 @@ export interface ModuleCardDef {
     bonusProjectiles?: number;
     evasion?: number;
     extraJumps?: number;
-    elementPair?: { pair: string; pct: number };
+    elementPair?: { pair: ElementPairKey; pct: number };
     multiSpectrumPct?: number;
     singleSourcePct?: number;
   };
