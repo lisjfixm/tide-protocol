@@ -1011,6 +1011,7 @@ export class TideGameEngine {
     this.pendingPodModule = false;
     this.lastSynergyPopupSec = -10;
     this.waveVacuumActive = false;
+    this.dragPointerId = null;
     this.input.clearAll();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -1122,6 +1123,7 @@ export class TideGameEngine {
     this.weaponMaxCooldowns = {};
     this.hazardWarning = null;
     this.waveBanner = null;
+    this.dragPointerId = null;
     if (this.survivor) {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
@@ -1302,6 +1304,8 @@ export class TideGameEngine {
 
     this.banishesLeft -= 1;
     this.banishedCardIds.add(cardId);
+    this.missesSinceAdvanced = replacement.nextMissesSinceAdvanced;
+    this.missesSinceElite = replacement.nextMissesSinceElite;
     const nextChoices = [...this.pendingChoices];
     nextChoices[idx] = replacement.choices[0];
     this.pendingChoices = nextChoices;
@@ -3431,10 +3435,8 @@ export class TideGameEngine {
       missesSinceAdvanced: this.missesSinceAdvanced,
       missesSinceElite: this.missesSinceElite,
     });
-    this.missesSinceAdvanced = rolled.nextMissesSinceAdvanced;
-    this.missesSinceElite = rolled.nextMissesSinceElite;
-
-    // 抽池耗盡（屬性全滿／不可疊加已擁有／全遭放逐）時不進入選卡彈窗，避免無出口死鎖
+    // 抽池耗盡（屬性全滿／不可疊加已擁有／全遭放逐）時不進入選卡彈窗，避免無出口死鎖；
+    // 空池這一輪沒有實際選項，保底計數維持不變，比照重骰空池路徑
     if (rolled.choices.length === 0) {
       this.pendingChoices = null;
       this.phase = 'playing';
@@ -3442,6 +3444,9 @@ export class TideGameEngine {
       this.emitSnapshot();
       return;
     }
+
+    this.missesSinceAdvanced = rolled.nextMissesSinceAdvanced;
+    this.missesSinceElite = rolled.nextMissesSinceElite;
 
     this.pendingChoices = rolled.choices;
     this.sound.playLevelUp();

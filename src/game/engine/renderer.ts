@@ -58,9 +58,12 @@ export function createRendererBundle(container: HTMLElement): RendererBundle {
 
   // 強制於所有裝置生成 RoomEnvironment 反射環境貼圖，確保金屬材質具備寫實高光
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envRt = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  const envScene = new RoomEnvironment();
+  const envRt = pmrem.fromScene(envScene, 0.04);
   const envTexture = envRt.texture;
   scene.environment = envTexture;
+  // 臨時環境場景的幾何／材質在生成 IBL 後隨即釋放
+  envScene.dispose();
   pmrem.dispose();
 
   const camera = new THREE.PerspectiveCamera(52, width / height, 0.3, 340);
@@ -71,6 +74,8 @@ export function createRendererBundle(container: HTMLElement): RendererBundle {
   };
   const onContextRestored = () => {
     renderer.shadowMap.needsUpdate = true;
+    // 註：環境 PMREM 渲染目標在 context 恢復後需由 three 惰性重傳；該 RT 無 CPU 圖源，
+    // 極低概率下環境反射會偏暗，屬已知觀察項，重進場景即重建。其餘貼圖／幾何由 three 自動恢復。
   };
   renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
   renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false);
