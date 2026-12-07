@@ -95,6 +95,7 @@ export function buildRegionScene(
     map: textures.groundMap,
     bumpMap: textures.groundBump,
     bumpScale: 0.08,
+    roughnessMap: textures.groundRoughness,
     color: 0xffffff,
     roughness: 0.88,
     metalness: 0.05,
@@ -228,16 +229,34 @@ export function buildRegionScene(
 
   const dispose = () => {
     scene.remove(group);
+    // 遍歷場景群組回收其餘掩體/裝飾網格的幾何與材質（共用材質集稍后統一釋放，重複 dispose 無副作用）
+    const disposedMats = new Set<THREE.Material>();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+        disposedGeos.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      const mats = Array.isArray(material) ? material : material ? [material] : [];
+      for (const m of mats) {
+        if (m && !disposedMats.has(m)) {
+          disposedMats.add(m);
+          m.dispose();
+        }
+      }
+    });
     textures.dispose();
     vista.dispose();
     obstacleMats.dispose();
-    outerGround.geometry.dispose();
-    groundMat.dispose();
-    northStrip.geometry.dispose();
-    eastStrip.geometry.dispose();
-    borderMat.dispose();
-    spawnRing.geometry.dispose();
-    (spawnRing.material as THREE.Material).dispose();
+    // 釋放主燈陰影貼圖，避免切區域累積 RT 洩漏
+    if (keyLight.shadow.map) {
+      keyLight.shadow.map.dispose();
+      keyLight.shadow.map = null;
+    }
+    scene.background = null;
+    scene.fog = null;
   };
 
   return {

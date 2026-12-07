@@ -22,6 +22,8 @@ export interface SurvivorRig {
   bladeRing: THREE.Group;
   auraDisc: THREE.Mesh;
   hitFlashMats: THREE.MeshStandardMaterial[];
+  /** 僅釋放本實例獨有材質與環繞特效幾何（絕不釋放模組級共用幾何） */
+  disposeUnique: () => void;
 }
 
 export interface EnemyRig {
@@ -878,6 +880,18 @@ export function createSurvivorRig(
   auraDisc.visible = false;
   root.add(auraDisc);
 
+  const uniqueMats: THREE.Material[] = [
+    suitMat,
+    plateMat,
+    darkTrimMat,
+    accentMat,
+    visorMat,
+    packCoreMat,
+    weaponGlowMat,
+    slashMat,
+    auraMat,
+  ];
+
   return {
     root,
     bodyPivot,
@@ -888,6 +902,11 @@ export function createSurvivorRig(
     bladeRing,
     auraDisc,
     hitFlashMats: [suitMat, plateMat, darkTrimMat],
+    disposeUnique: () => {
+      for (const m of uniqueMats) m.dispose();
+      slashGeo.dispose();
+      auraGeo.dispose();
+    },
   };
 }
 
@@ -1132,6 +1151,7 @@ export function createEnemyRig(
   bodyPivot.add(leftArm, rightArm);
 
   // 4. 四大原型＋九大區域首領專屬 3A 特徵件
+  const extraUniqueMats: THREE.Material[] = [];
   if (archetype === 'spitter') {
     const sacMat = new THREE.MeshPhysicalMaterial({
       color: cfg.glow,
@@ -1141,6 +1161,7 @@ export function createEnemyRig(
       metalness: 0.1,
       clearcoat: 1.0,
     });
+    extraUniqueMats.push(sacMat);
     const sacMain = new THREE.Mesh(sharedSphereSmooth, sacMat);
     sacMain.scale.set(0.76, 0.68, 0.72);
     sacMain.position.set(0, 1.16, -0.26);
@@ -1306,6 +1327,7 @@ export function createEnemyRig(
       armorMat.dispose();
       boneMat.dispose();
       glowMat.dispose();
+      for (const m of extraUniqueMats) m.dispose();
     },
   };
 }

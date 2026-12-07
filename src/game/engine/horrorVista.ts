@@ -1719,6 +1719,24 @@ export function createHorrorVista(
   };
 
   const dispose = () => {
+    // 遍歷整個 vista（含 detailGroup）回收幾何體與材質，切區域時不殘留 GPU 資源
+    const disposedMats = new Set<THREE.Material>();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+        disposedGeos.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
+      const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      const mats = Array.isArray(material) ? material : material ? [material] : [];
+      for (const m of mats) {
+        if (m && !disposedMats.has(m)) {
+          disposedMats.add(m);
+          m.dispose();
+        }
+      }
+    });
     for (const tex of disposableTextures) {
       tex.dispose();
     }
