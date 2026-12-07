@@ -5,6 +5,7 @@
 import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
 import { ACCESSORY_MAP, ARMOR_MAP, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
+import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import { SKILL_NODE_MAP } from '../data/skillTree';
 import type { ArmorSlot, ChestTier, DifficultyId, WeaponMasteryEntry, WeaponTelemetryItem } from '../data/types';
 import { WEAPON_MAP } from '../data/weapons';
@@ -150,18 +151,88 @@ export function createInitialProfile(): MetaProfile {
   };
 }
 
+/** 有限非負整數兜底（存檔可能帶入字串／null／NaN） */
+function finiteInt(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
+}
+
+/** 正規化武器／護甲／飾品持有條目：等級夾取到有效段、份數非負 */
+function sanitizeOwnedGear(
+  raw: unknown,
+  levelMax: number,
+  knownMap: Record<string, unknown>,
+): Record<string, { level: number; copies: number }> {
+  const out: Record<string, { level: number; copies: number }> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!knownMap[id] || !entry || typeof entry !== 'object') continue;
+    const e = entry as { level?: unknown; copies?: unknown };
+    const level = Math.max(1, Math.min(levelMax, finiteInt(e.level, 1)));
+    out[id] = { level, copies: finiteInt(e.copies, 1) };
+  }
+  return out;
+}
+
+function sanitizeMastery(raw: unknown): Record<string, WeaponMasteryEntry> {
+  const out: Record<string, WeaponMasteryEntry> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Partial<WeaponMasteryEntry>;
+    out[id] = {
+      totalDamage: finiteInt(e.totalDamage),
+      totalKills: finiteInt(e.totalKills),
+      runsUsed: finiteInt(e.runsUsed, 1),
+    };
+  }
+  return out;
+}
+
+function sanitizeRecentRuns(raw: unknown): RunHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is RunHistoryEntry => Boolean(r && typeof r === 'object'))
+    .map((r) => ({
+      regionId: typeof r.regionId === 'string' ? r.regionId : 'outskirts_line',
+      difficulty: r.difficulty in DIFFICULTIES ? r.difficulty : ('normal' as DifficultyId),
+      wave: finiteInt(r.wave, 1),
+      kills: finiteInt(r.kills),
+      damageDealt: finiteInt(r.damageDealt),
+      elapsedSec: finiteInt(r.elapsedSec),
+      victory: Boolean(r.victory),
+      isEndless: Boolean(r.isEndless),
+      timestamp: typeof r.timestamp === 'string' ? r.timestamp : new Date().toISOString(),
+    }))
+    .slice(0, 10);
+}
+
 function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
   const base = createInitialProfile();
   const parsedStats = parsed.lifetimeStats ?? ({} as Partial<MetaProfile['lifetimeStats']>);
+  const safeDifficulty: DifficultyId =
+    parsed.selectedDifficulty && parsed.selectedDifficulty in DIFFICULTIES
+      ? parsed.selectedDifficulty
+      : 'normal';
+  const safeRegionId =
+    parsed.selectedRegionId && REGION_MAP[parsed.selectedRegionId]
+      ? parsed.selectedRegionId
+      : base.selectedRegionId;
   return {
     ...base,
     ...parsed,
+    selectedDifficulty: safeDifficulty,
+    selectedRegionId: safeRegionId,
+    credits: Number.isFinite(Number(parsed.credits)) ? Math.max(0, Math.floor(Number(parsed.credits))) : base.credits,
+    ownedWeapons: sanitizeOwnedGear(parsed.ownedWeapons, 11, WEAPON_MAP),
+    ownedArmors: sanitizeOwnedGear(parsed.ownedArmors, 6, ARMOR_MAP),
+    ownedAccessories: sanitizeOwnedGear(parsed.ownedAccessories, 6, ACCESSORY_MAP),
     loadoutPresets:
       Array.isArray(parsed.loadoutPresets) && parsed.loadoutPresets.length === 3
         ? parsed.loadoutPresets
         : [null, null, null],
-    recentRuns: Array.isArray(parsed.recentRuns) ? parsed.recentRuns.slice(0, 10) : [],
-    weaponMastery: parsed.weaponMastery && typeof parsed.weaponMastery === 'object' ? parsed.weaponMastery : {},
+    recentRuns: sanitizeRecentRuns(parsed.recentRuns),
+    weaponMastery: sanitizeMastery(parsed.weaponMastery),
     dailyContracts:
       parsed.dailyContracts && parsed.dailyContracts.dateKey === getTodayDateKey()
         ? {
@@ -174,10 +245,13 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
             progress: {},
             claimedIds: [],
           },
-    screenShakeScale: typeof parsed.screenShakeScale === 'number' ? parsed.screenShakeScale : 1,
+    screenShakeScale: Number.isFinite(Number(parsed.screenShakeScale))
+      ? Math.max(0, Math.min(2, Number(parsed.screenShakeScale)))
+      : 1,
     colorblindMode: Boolean(parsed.colorblindMode),
     floatingJoystick: Boolean(parsed.floatingJoystick),
     mutedPref: Boolean(parsed.mutedPref),
+    highDetailVista: parsed.highDetailVista ?? base.highDetailVista,
     claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
       ? parsed.claimedMilestoneIds.filter((id): id is string => typeof id === 'string')
       : [],
@@ -187,10 +261,28 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       : [],
     showDamageNumbers: parsed.showDamageNumbers ?? base.showDamageNumbers,
     showRadar: parsed.showRadar ?? base.showRadar,
-    ownedChests: { ...base.ownedChests, ...(parsed.ownedChests ?? {}) },
+    ownedChests: {
+      ...base.ownedChests,
+      ...Object.fromEntries(
+        Object.entries(parsed.ownedChests ?? {}).map(([tier, amt]) => [
+          tier,
+          finiteInt(amt),
+        ]),
+      ),
+    } as MetaProfile['ownedChests'],
     lifetimeStats: {
       ...base.lifetimeStats,
       ...parsedStats,
+      runs: finiteInt(parsedStats.runs),
+      victories: finiteInt(parsedStats.victories),
+      totalKills: finiteInt(parsedStats.totalKills),
+      highestWave: finiteInt(parsedStats.highestWave),
+      totalCredits: finiteInt(parsedStats.totalCredits),
+      elitesKilled: finiteInt(parsedStats.elitesKilled),
+      bossesKilled: finiteInt(parsedStats.bossesKilled),
+      chestsOpened: finiteInt(parsedStats.chestsOpened),
+      maxKillStreak: finiteInt(parsedStats.maxKillStreak),
+      totalDamageDealt: finiteInt(parsedStats.totalDamageDealt),
       clearedNightmareRegions: Array.isArray(parsedStats.clearedNightmareRegions)
         ? parsedStats.clearedNightmareRegions.filter((id): id is string => typeof id === 'string')
         : [],
@@ -426,6 +518,7 @@ export function upgradeWeaponLevel(profile: MetaProfile, weaponId: string): { ok
   const owned = profile.ownedWeapons[weaponId];
   const def = WEAPON_MAP[weaponId];
   if (!owned || !def || owned.level >= 11) return { ok: false, profile, cost: 0 };
+  // worn（破旧）檔升級費用 GDD 尚待重分配，暫沿用末檔係數 18，標記待調
   const rarityFactor =
     def.rarity === 'common' ? 1 : def.rarity === 'refined' ? 2.2 : def.rarity === 'advanced' ? 4.5 : def.rarity === 'elite' ? 9 : 18;
   const cost = Math.round(20 * owned.level * owned.level * rarityFactor);
@@ -618,17 +711,19 @@ export function saveLoadoutPreset(
 /** 套用已儲存之出戰配置（自動過濾未持有裝備與武器槽上限） */
 export function applyLoadoutPreset(profile: MetaProfile, slotIndex: number): MetaProfile {
   const preset = profile.loadoutPresets?.[slotIndex];
-  if (!preset) return profile;
+  if (!preset || typeof preset !== 'object') return profile;
+  const presetWeapons = Array.isArray(preset.equippedWeaponIds) ? preset.equippedWeaponIds : [];
+  const presetArmor = preset.equippedArmor && typeof preset.equippedArmor === 'object' ? preset.equippedArmor : {};
   const maxSlots = getMaxWeaponSlots(profile.unlockedSkillIds);
-  const validWeapons = preset.equippedWeaponIds
-    .filter((id) => Boolean(profile.ownedWeapons[id]))
+  const validWeapons = presetWeapons
+    .filter((id): id is string => typeof id === 'string' && Boolean(profile.ownedWeapons[id]))
     .slice(0, maxSlots);
   const finalWeapons =
     validWeapons.length > 0 ? validWeapons : profile.equippedWeaponIds;
 
   const validArmor: Partial<Record<ArmorSlot, string>> = {};
   for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
-    const aid = preset.equippedArmor[slot];
+    const aid = presetArmor[slot];
     if (aid && profile.ownedArmors[aid]) validArmor[slot] = aid;
   }
 

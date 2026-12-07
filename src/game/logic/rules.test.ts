@@ -37,7 +37,9 @@ import {
 } from './physics';
 import { buildSkillTreeGraph } from './skillTreeLayout';
 import { PENDING_SKILL_SUBTREES, SKILL_TREE_NODES } from '../data/skillTree';
-import { REGIONS } from '../data/regions';
+import { REGIONS, REGION_MAP } from '../data/regions';
+import { ARMOR_MAP, ACCESSORY_MAP, CHEST_ORDER } from '../data/equipment';
+import { WEAPON_MAP, getWeaponLevelStats } from '../data/weapons';
 import { isUrbanCityRegion } from '../engine/horrorVista';
 
 test('GDD 2.1.1.1 base stats and hard caps are strictly enforced', () => {
@@ -430,7 +432,7 @@ test('Loadout grading advisor evaluates starter vs upgraded gear accurately', ()
 
   const upgraded = {
     ...p0,
-    unlockedSkillIds: ['core_hub', 'dmg_1', 'dmg_2', 'slot_4', 'sys_grading', 'sys_sandbox'],
+    unlockedSkillIds: ['core_hub', 'dmg_1', 'dmg_2', 'slot_3', 'sys_grading', 'sys_sandbox'],
     ownedWeapons: {
       ...p0.ownedWeapons,
       standard_blade: { level: 8, copies: 1 },
@@ -604,4 +606,78 @@ test('upgradeAllAffordableGear upgrades all eligible armors and accessories with
   assert.equal(res.profile.ownedArmors.rusted_chest.level, 3);
   assert.equal(res.profile.ownedAccessories.rusted_amulet.level, 2);
   assert.equal(res.profile.credits, 80);
+});
+
+test('importProfileJson sanitizes malformed imported save data', () => {
+  const raw = JSON.stringify({
+    schema: 'tide_erosion_protocol_save',
+    profile: {
+      credits: 500,
+      selectedDifficulty: 'bogus',
+      selectedRegionId: 'nope',
+      ownedWeapons: {
+        standard_blade: { level: 99, copies: -3 },
+        hacked: { level: 'x', copies: 2 },
+      },
+      ownedArmors: {},
+      ownedAccessories: {},
+      equippedWeaponIds: ['standard_blade'],
+      recentRuns: [
+        { regionId: 'x', difficulty: '??', wave: 'abc', kills: NaN, damageDealt: NaN, elapsedSec: 5, victory: 1, timestamp: 't' },
+        null,
+      ],
+      weaponMastery: { standard_blade: { totalDamage: 'bad', totalKills: null, runsUsed: 2 } },
+      ownedChests: { common: '12' },
+    },
+  });
+  const res = importProfileJson(raw);
+  assert.equal(res.ok, true);
+  const p = res.profile!;
+  assert.equal(p.selectedDifficulty, 'normal');
+  assert.ok(Boolean(REGION_MAP[p.selectedRegionId]));
+  assert.ok(Number.isFinite(p.credits) && p.credits >= 0);
+  assert.ok(p.ownedWeapons.standard_blade.level >= 1 && p.ownedWeapons.standard_blade.level <= 11);
+  assert.equal(p.ownedWeapons.standard_blade.copies, 0);
+  assert.equal(p.ownedWeapons.hacked, undefined);
+  assert.equal(p.recentRuns.length, 1);
+  assert.ok(Number.isFinite(p.recentRuns[0].kills));
+  assert.ok(Number.isFinite(p.weaponMastery.standard_blade.totalDamage));
+  assert.equal(p.ownedChests.common, 12);
+});
+
+test('getWeaponLevelStats tolerates NaN and out-of-range level', () => {
+  const row = getWeaponLevelStats('standard_blade', NaN);
+  assert.ok(Number.isFinite(row.damage));
+  assert.equal(row.level, 1);
+  const high = getWeaponLevelStats('standard_blade', 9999);
+  assert.equal(high.level, 11);
+});
+
+test('applyLoadoutPreset ignores malformed preset without crashing', () => {
+  const p0 = createInitialProfile();
+  const broken = {
+    ...p0,
+    loadoutPresets: [
+      {
+        name: 'x',
+        equippedWeaponIds: 'not-array',
+        equippedArmor: null,
+      },
+    ],
+  } as unknown as typeof p0;
+  const out = applyLoadoutPreset(broken, 0);
+  assert.deepEqual(out.equippedWeaponIds, p0.equippedWeaponIds);
+});
+
+test('rollSupplyChest returns a valid catalog entry for every tier', () => {
+  for (const tier of CHEST_ORDER) {
+    const drop = rollSupplyChest(tier, () => 0.5);
+    const inMap =
+      drop.kind === 'weapon'
+        ? WEAPON_MAP[drop.id]
+        : drop.kind === 'armor'
+          ? ARMOR_MAP[drop.id]
+          : ACCESSORY_MAP[drop.id];
+    assert.ok(inMap, `${tier} ${drop.id}`);
+  }
 });

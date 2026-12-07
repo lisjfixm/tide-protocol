@@ -75,6 +75,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
     if (!def) continue;
     const lv = loadout.weaponLevels[wid] ?? 1;
     const row = getWeaponLevelStats(wid, lv);
+    // cooldown 為 null 代表 GDD〔待補〕攻速；此處 0.65 僅為評級防禦估值，不回寫資料層
     const cd = Math.max(0.2, row.cooldown ?? 0.65);
     const projs = Math.max(1, (row.projectiles ?? 1) + stats.bonusProjectiles);
     rawWeaponDps += (row.damage * projs) / cd;

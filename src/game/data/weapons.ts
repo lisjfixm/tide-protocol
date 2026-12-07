@@ -433,6 +433,8 @@ export const WEAPON_MAP: Record<string, WeaponDef> = Object.fromEntries(
 
 export function getWeaponLevelStats(weaponId: string, level: number) {
   const w = WEAPON_MAP[weaponId] ?? WEAPONS[0];
-  const clamped = Math.max(1, Math.min(w.levels.length, level));
-  return w.levels[clamped - 1];
+  // 存檔可能帶入非數值等級，正規化為有限整數並夾取到有效等級段
+  const safeLevel = Number.isFinite(level) ? Math.floor(level) : 1;
+  const clamped = Math.max(1, Math.min(w.levels.length, safeLevel));
+  return w.levels[clamped - 1] ?? w.levels[0];
 }

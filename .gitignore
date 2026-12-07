@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 .aistudio/
+
+# 审查过程稿（不入库）
+.review/

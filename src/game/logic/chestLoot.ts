@@ -30,10 +30,18 @@ export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random
   }
 
   // 在該稀有度內從武器 / 護甲 / 護符 / 戒指候選池抽選（優先給武器 45%、護甲 25%、護符 15%、戒指 15%）
-  const weaponPool = WEAPONS.filter((w) => w.rarity === pickedRarity);
-  const armorPool = ARMORS.filter((a) => a.rarity === pickedRarity);
-  const amuletPool = ACCESSORIES.filter((a) => a.kind === 'amulet' && a.rarity === pickedRarity);
-  const ringPool = ACCESSORIES.filter((a) => a.kind === 'ring' && a.rarity === pickedRarity);
+  let weaponPool = WEAPONS.filter((w) => w.rarity === pickedRarity);
+  let armorPool = ARMORS.filter((a) => a.rarity === pickedRarity);
+  let amuletPool = ACCESSORIES.filter((a) => a.kind === 'amulet' && a.rarity === pickedRarity);
+  let ringPool = ACCESSORIES.filter((a) => a.kind === 'ring' && a.rarity === pickedRarity);
+
+  // 防禦：該稀有度四個桶位全空時（異常配置或缺項），退回全池任取，避免空指標崩潰
+  if (weaponPool.length + armorPool.length + amuletPool.length + ringPool.length === 0) {
+    weaponPool = WEAPONS;
+    armorPool = ARMORS;
+    amuletPool = ACCESSORIES.filter((a) => a.kind === 'amulet');
+    ringPool = ACCESSORIES.filter((a) => a.kind === 'ring');
+  }
 
   const rawBuckets: {
     kind: ChestDropResult['kind'];
@@ -45,7 +53,12 @@ export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random
     { kind: 'amulet', weight: amuletPool.length ? 15 : 0, items: amuletPool },
     { kind: 'ring', weight: ringPool.length ? 15 : 0, items: ringPool },
   ];
-  const buckets = rawBuckets.filter((b) => b.weight > 0);
+  const buckets = rawBuckets.filter((b) => b.items.length > 0);
+  if (buckets.length === 0) {
+    // 最後防線：理論不可達，回傳第一把制式武器避免拋錯
+    const fallback = WEAPONS[0];
+    return { kind: 'weapon', id: fallback.id, name: fallback.name, rarity: fallback.rarity };
+  }
 
   const bTotal = buckets.reduce((s, b) => s + b.weight, 0);
   let bRoll = rng() * bTotal;

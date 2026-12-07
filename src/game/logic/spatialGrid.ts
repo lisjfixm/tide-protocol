@@ -21,8 +21,10 @@ export class SpatialHashGrid<T extends SpatialPoint> {
   }
 
   private hashCell(cx: number, cz: number): number {
-    // 支援座標範圍 [-4096..4095] 之無碰撞整數鍵
-    return ((cx + 4096) << 13) | (cz + 4096);
+    // 支援座標範圍 [-4096..4095] 之無碰撞整數鍵；超出範圍時夾取避免負偏移造成鍵碰撞
+    const ox = Math.max(0, Math.min(8191, cx + 4096));
+    const oz = Math.max(0, Math.min(8191, cz + 4096));
+    return (ox << 13) | oz;
   }
 
   public clear(): void {
