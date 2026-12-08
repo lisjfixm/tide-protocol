@@ -211,7 +211,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           </div>
 
           <div className="mt-2 flex items-baseline justify-between text-[10px] sm:text-[11px] text-slate-400">
-            <span>Lv.{snapshot.level}</span>
+            <span key={snapshot.level} className="value-pop">Lv.{snapshot.level}</span>
             <span className="font-mono tabular-nums">
               {snapshot.xp}/{snapshot.xpToNext}
             </span>
@@ -261,10 +261,11 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
 
         <div className="flex items-center gap-2 sm:gap-3 px-1 text-[11px] sm:text-xs text-slate-200 hud-text-shadow font-mono tabular-nums">
           <span className="flex items-center gap-1 text-amber-300">
-            <IconCredit className="w-3.5 h-3.5" />+{snapshot.runCredits}
+            <IconCredit className="w-3.5 h-3.5" />
+            <span key={snapshot.runCredits} className="value-pop">+{snapshot.runCredits}</span>
           </span>
           <span className="text-slate-500">·</span>
-          <span>殺 {snapshot.kills}</span>
+          <span>殺 <span key={snapshot.kills} className="value-pop">{snapshot.kills}</span></span>
           <span className="hidden sm:inline text-slate-500">·</span>
           <span className="hidden sm:inline">模組 {snapshot.acquiredModules.reduce((s, m) => s + m.count, 0)}</span>
         </div>

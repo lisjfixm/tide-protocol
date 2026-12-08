@@ -250,7 +250,8 @@
   .node-pulse-ready,
   .float-idle,
   .value-pop,
-  .toast-rise {
+  .toast-rise,
+  .skill-link path {
     animation: none;
     transition: none;
   }
