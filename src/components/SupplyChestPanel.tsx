@@ -13,6 +13,7 @@ import {
   ELEMENT_LABEL,
   RARITY_COLOR,
   RARITY_LABEL,
+  RARITY_ORDER_RANK,
   type ChestTier,
   type Rarity,
 } from '../game/data/types';
@@ -49,14 +50,6 @@ const KIND_LABEL: Record<ChestDropResult['kind'], string> = {
   ring: '作戰戒指',
 };
 
-const CHEST_RARITY_RANK: Record<Rarity, number> = {
-  worn: -1,
-  common: 0,
-  refined: 1,
-  advanced: 2,
-  elite: 3,
-  mythic: 4,
-};
 
 function getChestRadialWash(rarity: Rarity, color: string): string | undefined {
   if (rarity === 'advanced' || rarity === 'elite' || rarity === 'mythic') {
@@ -162,7 +155,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
     });
 
     const ranked = [...entries].sort(
-      (a, b) => CHEST_RARITY_RANK[b.drop.rarity] - CHEST_RARITY_RANK[a.drop.rarity],
+      (a, b) => RARITY_ORDER_RANK[b.drop.rarity] - RARITY_ORDER_RANK[a.drop.rarity],
     );
 
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);

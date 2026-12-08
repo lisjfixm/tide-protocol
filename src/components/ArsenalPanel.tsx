@@ -16,6 +16,7 @@ import {
   ELEMENT_LABEL,
   RARITY_COLOR,
   RARITY_LABEL,
+  RARITY_ORDER_RANK,
   type ArmorSlot,
   type ElementType,
   type Rarity,
@@ -64,14 +65,6 @@ const ARMOR_SLOT_LABEL: Record<ArmorSlot, string> = {
 type GearSlotKey = 'helmet' | 'chest' | 'legs' | 'amulet' | 'ring';
 type GearSlotFilter = 'all' | GearSlotKey;
 
-const RARITY_RANK: Record<Rarity, number> = {
-  worn: -1,
-  common: 0,
-  refined: 1,
-  advanced: 2,
-  elite: 3,
-  mythic: 4,
-};
 
 function getRarityRadialWash(rarity: Rarity, color: string): string | undefined {
   if (rarity === 'advanced' || rarity === 'elite' || rarity === 'mythic') {
@@ -359,7 +352,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
     list.sort((a, b) => {
       if (a.equipped !== b.equipped) return a.equipped ? -1 : 1;
       if (a.canUpgrade !== b.canUpgrade) return a.canUpgrade ? -1 : 1;
-      const rDiff = RARITY_RANK[b.rarity] - RARITY_RANK[a.rarity];
+      const rDiff = RARITY_ORDER_RANK[b.rarity] - RARITY_ORDER_RANK[a.rarity];
       if (rDiff !== 0) return rDiff;
       return b.level - a.level;
     });
@@ -618,7 +611,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                     className="h-[72px] bg-[#0a0e13] border border-dashed border-slate-800 hover:border-slate-600 flex flex-col items-center justify-center gap-1 text-slate-600 hover:text-slate-400 cursor-pointer transition-colors"
                   >
                     <span className="font-mono text-[10px]">槽位 {idx + 1}</span>
-                    <span className="text-[10px]">強化樹解鎖</span>
+                    <span className="text-[10px]">待強化樹解鎖</span>
                   </button>
                 );
               }

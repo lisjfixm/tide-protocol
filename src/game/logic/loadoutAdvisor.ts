@@ -117,7 +117,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   const accFilled = (loadout.amulet ? 1 : 0) + (loadout.ring ? 1 : 0);
   const metaScore = Math.min(
     100,
-    Math.round((profile.unlockedSkillIds.length / SKILL_TREE_NODES.length) * 55 + (armorSlotsFilled / 3) * 25 + (accFilled / 2) * 20),
+    Math.round((profile.unlockedSkillIds.length / SKILL_TREE_NODES.length) * 55 + (armorSlotsFilled / ARMOR_SLOTS.length) * 25 + (accFilled / 2) * 20),
   );
 
   const score = Math.round(offenseScore * 0.35 + defenseScore * 0.3 + synergyScore * 0.15 + metaScore * 0.2);
@@ -154,8 +154,8 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
     }
   }
 
-  if (armorSlotsFilled < 3) {
-    suggestions.push(`戰術護甲僅穿戴 ${armorSlotsFilled}/3 部位，補齊空槽可顯著拉高有效結構值。`);
+  if (armorSlotsFilled < ARMOR_SLOTS.length) {
+    suggestions.push(`戰術護甲僅穿戴 ${armorSlotsFilled}/${ARMOR_SLOTS.length} 部位，補齊空槽可顯著拉高有效結構值。`);
   }
   if (!profile.unlockedSkillIds.includes('core_hub')) {
     suggestions.push('尚未免費啟動「強化樹核心」，前往長期強化樹即可 0 CR 啟用四向脈絡。');

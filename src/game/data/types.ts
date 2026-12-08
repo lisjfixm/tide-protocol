@@ -32,6 +32,16 @@ export const RARITY_COLOR: Record<Rarity, string> = {
   mythic: '#fb7185',
 };
 
+/** UI 列表排序序位（相鄰差值用；與 metaStore 內部 0..5 戰力評分表不同，勿混用） */
+export const RARITY_ORDER_RANK: Record<Rarity, number> = {
+  worn: -1,
+  common: 0,
+  refined: 1,
+  advanced: 2,
+  elite: 3,
+  mythic: 4,
+};
+
 export const RARITY_BG: Record<Rarity, string> = {
   worn: 'rgba(75, 85, 99, 0.28)',
   common: 'rgba(100, 116, 139, 0.24)',
