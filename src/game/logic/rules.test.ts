@@ -878,3 +878,56 @@ test('Round4: advisor resonance pair labels match GDD module card naming', () =>
 test('Round4: terminal support costs share a single-source constant', () => {
   assert.deepEqual(TERMINAL_COSTS, { heal: 18, reroll: 22, banish: 20, shield: 16 });
 });
+
+test('Round5: module preview mirrors pair / multi-spectrum / single-source deltas', () => {
+  const pairCard = MODULE_CARDS.find((c) => c.key === 'thermalGust' && c.rarity === 'refined')!;
+  const multiCard = MODULE_CARDS.find((c) => c.key === 'multiSpectrum')!;
+  const singleCard = MODULE_CARDS.find((c) => c.key === 'singleSource')!;
+  const plainCard = MODULE_CARDS.find((c) => c.key === 'armor' && c.rarity === 'common')!;
+  const base = { ...BASE_PLAYER_STATS, elementPairBonus: {}, multiSpectrumPerElPct: 0, singleSourceBonusPct: 0 };
+
+  const afterPair = previewStatsWithCard(base, pairCard);
+  assert.equal(afterPair.elementPairBonus.thermalGust, 18);
+  assert.equal(previewStatsWithCard(base, multiCard).multiSpectrumPerElPct, 3);
+  assert.equal(previewStatsWithCard(base, singleCard).singleSourceBonusPct, 22);
+
+  const afterPlain = previewStatsWithCard(base, plainCard);
+  assert.deepEqual(afterPlain.elementPairBonus, {});
+  assert.equal(afterPlain.multiSpectrumPerElPct, 0);
+  assert.equal(afterPlain.singleSourceBonusPct, 0);
+});
+
+test('Round5: corrupted save whitelists region, chest tiers, normalizes presets and boolean prefs', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    recentRuns: [
+      { regionId: 'unknown_region', difficulty: 'normal', victory: false },
+      { regionId: 'outskirts_line' },
+    ],
+    ownedChests: { common: 3, bogus: 99, elite: -4 },
+    loadoutPresets: [
+      { equippedWeaponIds: 'oops', equippedArmor: { helmet: 1 }, equippedAmuletId: 7 },
+      null,
+      { name: 123, activeClassId: null },
+    ],
+    highDetailVista: 'yes',
+    showDamageNumbers: 0,
+    showRadar: 1,
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  const p = imported.profile;
+  assert.ok(p);
+  assert.equal(p.recentRuns[0].regionId, 'outskirts_line');
+  assert.equal(p.recentRuns[1].regionId, 'outskirts_line');
+  assert.equal('bogus' in p.ownedChests, false);
+  assert.equal(p.ownedChests.common, 3);
+  assert.equal(p.ownedChests.elite, 0);
+  assert.deepEqual(p.loadoutPresets[0]?.equippedWeaponIds, []);
+  assert.equal(p.loadoutPresets[0]?.equippedAmuletId, null);
+  assert.equal(p.loadoutPresets[2]?.activeClassId, 'scavenger');
+  assert.equal(p.highDetailVista, true);
+  assert.equal(p.showDamageNumbers, false);
+  assert.equal(p.showRadar, true);
+});

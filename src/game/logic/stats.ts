@@ -8,6 +8,7 @@ import { SKILL_NODE_MAP } from '../data/skillTree';
 import {
   BASE_PLAYER_STATS,
   STAT_CAPS,
+  STAT_FLOORS,
   type ArmorSlot,
   type ElementType,
   type PlayerStats,
@@ -167,9 +168,9 @@ export function computePlayerStats(
     (s.damageMult * (1 + (skillDamagePct + equipDamagePct) / 100)).toFixed(3),
   );
   s.critDamage = Number((s.critDamage * (1 + skillCritDamagePct / 100)).toFixed(3));
-  s.moveSpeedMult = Math.max(0.45, Number((s.moveSpeedMult * (1 + skillMoveSpeedPct / 100)).toFixed(3)));
+  s.moveSpeedMult = Math.max(STAT_FLOORS.moveSpeedMult, Number((s.moveSpeedMult * (1 + skillMoveSpeedPct / 100)).toFixed(3)));
   s.jumpHeight = Number((BASE_PLAYER_STATS.jumpHeight * (1 + skillJumpHeightPct / 100)).toFixed(2));
-  s.payloadSize = Math.max(0.5, Number((s.payloadSize * (1 + skillPayloadSizePct / 100)).toFixed(2)));
+  s.payloadSize = Math.max(STAT_FLOORS.payloadSize, Number((s.payloadSize * (1 + skillPayloadSizePct / 100)).toFixed(2)));
 
   // 強制套用 GDD 硬上限
   s.armor = Math.min(STAT_CAPS.armor, Math.max(0, s.armor));

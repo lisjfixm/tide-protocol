@@ -3,7 +3,7 @@
  * 涵蓋信用點、強化樹、武器庫、護甲／飾品升級（GDD 10.1–10.3）、補給箱、職業、96 項里程碑領獎與存檔匯出入
  */
 import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
-import { ACCESSORY_MAP, ARMOR_MAP, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
+import { ACCESSORY_MAP, ARMOR_MAP, CHEST_ORDER, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
 import type { DailyContractMetric } from '../data/dailyContracts';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
@@ -88,10 +88,13 @@ export interface MetaProfile {
 
 const STORAGE_KEY = 'tide_erosion_protocol_profile_v1';
 
+/** 初始信用點（GDD 10.1 新手啟動補給） */
+const STARTING_CREDITS = 80;
+
 /** 初始幸存者檔案（含制式短刃 + 啟動補給，便於首局體驗與元進度驗證） */
 export function createInitialProfile(): MetaProfile {
   return {
-    credits: 80,
+    credits: STARTING_CREDITS,
     selectedRegionId: 'outskirts_line',
     selectedDifficulty: 'normal',
     unlockedSkillIds: [],
@@ -141,7 +144,7 @@ export function createInitialProfile(): MetaProfile {
       victories: 0,
       totalKills: 0,
       highestWave: 0,
-      totalCredits: 80,
+      totalCredits: STARTING_CREDITS,
       elitesKilled: 0,
       bossesKilled: 0,
       chestsOpened: 0,
@@ -222,6 +225,30 @@ function sanitizeEquippedArmor(raw: unknown): Partial<Record<ArmorSlot, string>>
   return out;
 }
 
+/** 正規化出戰配置預設槽：裝備歸屬與職業合法性於套用時再過濾，此處僅校驗型別與槽位 */
+function sanitizePreset(raw: unknown): LoadoutPreset | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const equippedWeaponIds = Array.isArray(r.equippedWeaponIds)
+    ? r.equippedWeaponIds.filter((id): id is string => typeof id === 'string')
+    : [];
+  const equippedArmor: Partial<Record<ArmorSlot, string>> = {};
+  if (r.equippedArmor && typeof r.equippedArmor === 'object') {
+    for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+      const id = (r.equippedArmor as Record<string, unknown>)[slot];
+      if (typeof id === 'string') equippedArmor[slot] = id;
+    }
+  }
+  return {
+    name: typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 24) : '方案',
+    activeClassId: typeof r.activeClassId === 'string' ? r.activeClassId : 'scavenger',
+    equippedWeaponIds,
+    equippedArmor,
+    equippedAmuletId: typeof r.equippedAmuletId === 'string' ? r.equippedAmuletId : null,
+    equippedRingId: typeof r.equippedRingId === 'string' ? r.equippedRingId : null,
+  };
+}
+
 const CONTRACT_METRICS: ReadonlySet<DailyContractMetric> = new Set([
   'kills',
   'elites',
@@ -263,7 +290,7 @@ function sanitizeRecentRuns(raw: unknown): RunHistoryEntry[] {
   return raw
     .filter((r): r is RunHistoryEntry => Boolean(r && typeof r === 'object'))
     .map((r) => ({
-      regionId: typeof r.regionId === 'string' ? r.regionId : 'outskirts_line',
+      regionId: typeof r.regionId === 'string' && REGION_MAP[r.regionId] ? r.regionId : 'outskirts_line',
       difficulty: r.difficulty in DIFFICULTIES ? r.difficulty : ('normal' as DifficultyId),
       wave: finiteInt(r.wave, 1),
       kills: finiteInt(r.kills),
@@ -288,8 +315,8 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       ? parsed.selectedRegionId
       : base.selectedRegionId;
   const ownedWeapons = sanitizeOwnedGear(parsed.ownedWeapons, weaponLevelMax(WEAPON_MAP), WEAPON_MAP);
-  const ownedArmors = sanitizeOwnedGear(parsed.ownedArmors, 6, ARMOR_MAP);
-  const ownedAccessories = sanitizeOwnedGear(parsed.ownedAccessories, 6, ACCESSORY_MAP);
+  const ownedArmors = sanitizeOwnedGear(parsed.ownedArmors, weaponLevelMax(ARMOR_MAP), ARMOR_MAP);
+  const ownedAccessories = sanitizeOwnedGear(parsed.ownedAccessories, weaponLevelMax(ACCESSORY_MAP), ACCESSORY_MAP);
   const equippedWeaponIds = sanitizeIdList(parsed.equippedWeaponIds, WEAPON_MAP).filter(
     (id) => Boolean(ownedWeapons[id]),
   );
@@ -326,10 +353,9 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     unlockedClasses,
     activeClassId,
     unlockedSkillIds: sanitizeIdList(parsed.unlockedSkillIds, SKILL_NODE_MAP),
-    loadoutPresets:
-      Array.isArray(parsed.loadoutPresets) && parsed.loadoutPresets.length === 3
-        ? parsed.loadoutPresets
-        : [null, null, null],
+    loadoutPresets: Array.isArray(parsed.loadoutPresets)
+      ? [0, 1, 2].map((i) => sanitizePreset(parsed.loadoutPresets?.[i]))
+      : [null, null, null],
     recentRuns: sanitizeRecentRuns(parsed.recentRuns),
     weaponMastery: sanitizeMastery(parsed.weaponMastery),
     dailyContracts:
@@ -350,18 +376,18 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     colorblindMode: Boolean(parsed.colorblindMode),
     floatingJoystick: Boolean(parsed.floatingJoystick),
     mutedPref: Boolean(parsed.mutedPref),
-    highDetailVista: parsed.highDetailVista ?? base.highDetailVista,
+    highDetailVista: Boolean(parsed.highDetailVista ?? base.highDetailVista),
     claimedMilestoneIds: sanitizeIdList(parsed.claimedMilestoneIds, MILESTONE_MAP),
     regionBestWave: sanitizeBestWave(parsed.regionBestWave),
     clearedRegions: sanitizeIdList(parsed.clearedRegions, REGION_MAP),
-    showDamageNumbers: parsed.showDamageNumbers ?? base.showDamageNumbers,
-    showRadar: parsed.showRadar ?? base.showRadar,
+    showDamageNumbers: Boolean(parsed.showDamageNumbers ?? base.showDamageNumbers),
+    showRadar: Boolean(parsed.showRadar ?? base.showRadar),
     ownedChests: {
       ...base.ownedChests,
       ...Object.fromEntries(
-        Object.entries(parsed.ownedChests ?? {}).map(([tier, amt]) => [
+        CHEST_ORDER.map((tier) => [
           tier,
-          finiteInt(amt),
+          finiteInt((parsed.ownedChests as Record<string, unknown> | undefined)?.[tier] ?? base.ownedChests[tier]),
         ]),
       ),
     } as MetaProfile['ownedChests'],

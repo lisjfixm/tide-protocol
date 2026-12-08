@@ -180,6 +180,12 @@ export const STAT_CAPS = {
   probeLuck: 150,
 } as const;
 
+/** 面板硬下限（GDD 2.1.1.1 機動／載荷下限） */
+export const STAT_FLOORS = {
+  moveSpeedMult: 0.45,
+  payloadSize: 0.5,
+} as const;
+
 export type WeaponArchetype =
   | 'melee_orbit'
   | 'pierce_projectile'
