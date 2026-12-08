@@ -119,6 +119,17 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
     () => Object.keys(profile.ownedWeapons),
     [profile.ownedWeapons],
   );
+  const filteredWeaponIds = useMemo(
+    () =>
+      ownedWeaponIds.filter((wid) => {
+        const w = WEAPON_MAP[wid];
+        if (!w) return false;
+        if (rarityFilter !== 'all' && w.rarity !== rarityFilter) return false;
+        if (elementFilter !== 'all' && w.element !== elementFilter) return false;
+        return true;
+      }),
+    [ownedWeaponIds, rarityFilter, elementFilter],
+  );
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>(
     () => profile.equippedWeaponIds[0] ?? ownedWeaponIds[0] ?? 'standard_blade',
   );
@@ -1210,16 +1221,15 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   </button>
                 ))}
               </div>
+              {filteredWeaponIds.length === 0 ? (
+                <div className="bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
+                  {ownedWeaponIds.length === 0
+                    ? '尚未取得任何武器，可前往補給箱回收武器藍圖。'
+                    : '目前篩選條件下沒有符合的武器，可切換稀有度或元素條件。'}
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
-                {ownedWeaponIds
-                  .filter((wid) => {
-                    const w = WEAPON_MAP[wid];
-                    if (!w) return false;
-                    if (rarityFilter !== 'all' && w.rarity !== rarityFilter) return false;
-                    if (elementFilter !== 'all' && w.element !== elementFilter) return false;
-                    return true;
-                  })
-                  .map((wid) => {
+                {filteredWeaponIds.map((wid) => {
                   const def = WEAPON_MAP[wid];
                   const data = profile.ownedWeapons[wid];
                   if (!def || !data) return null;
@@ -1294,6 +1304,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
         )}

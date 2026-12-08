@@ -194,7 +194,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
       <div className="relative z-10 px-5 sm:px-8 md:px-14 lg:px-16 pb-4 sm:pb-6 flex items-center justify-between text-[11px] sm:text-xs text-slate-300 hud-text-shadow">
         <p className="tracking-wide">
-          拖曳旋轉視角 · C 回正 · WASD 移動 · Space 跳躍 · Shift 技能 · N 雷達 · 武器自動鎖敵
+          拖曳旋轉視角 · C 回正 · WASD 移動 · Space 跳躍 · Shift/Q 技能 · N 雷達 · 武器自動鎖敵
         </p>
         <p className="hidden md:block font-mono tabular-nums text-slate-200">
           已壓制 {profile.clearedRegions.length}/8 戰區 · 里程碑 {completedMilestones}/96 · 最高 W{profile.lifetimeStats.highestWave}

@@ -227,6 +227,10 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               <span><b className="text-slate-200">C</b> 回正視角</span>
               <span><b className="text-slate-200">M</b> 靜音</span>
               <span><b className="text-slate-200">R</b> 重開／重骰</span>
+              <span><b className="text-slate-200">P / Esc</b> 暫停</span>
+              <span><b className="text-slate-200">G</b> 提前召潮</span>
+              <span><b className="text-slate-200">V</b> 鏡頭距離</span>
+              <span><b className="text-slate-200">F3</b> 效能遙測</span>
             </div>
           </div>
         )}
@@ -296,7 +300,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                 onClick={onRestart}
                 className="py-2.5 bg-[#161e29] hover:bg-[#202b3a] border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
               >
-                重新部署
+                再次部署
               </button>
             )}
             <button

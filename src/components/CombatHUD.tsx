@@ -243,7 +243,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-slate-800 text-amber-400">SHIFT</span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 bg-slate-800 text-amber-400">Shift/Q</span>
                 <span className="text-slate-200 font-medium">{cls.skillName}</span>
               </div>
               <span className={`font-mono tabular-nums ${skillReady ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
@@ -509,7 +509,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               onClick={() => onSandboxSpawn?.('swarmer', false)}
               className="px-2 py-1 bg-[#141e2b] hover:bg-[#1e2d40] border border-slate-700 text-slate-200 cursor-pointer"
             >
-              + 遊蕩者
+              + 遊蕩感染者
             </button>
             <button
               type="button"
@@ -523,14 +523,14 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               onClick={() => onSandboxSpawn?.('spitter', false)}
               className="px-2 py-1 bg-[#141e2b] hover:bg-[#1e2d40] border border-slate-700 text-slate-200 cursor-pointer"
             >
-              + 噴吐者
+              + 酸液噴吐者
             </button>
             <button
               type="button"
               onClick={() => onSandboxSpawn?.('brute', true)}
               className="px-2 py-1 bg-[#211810] hover:bg-[#302215] border border-amber-600/70 text-amber-300 cursor-pointer"
             >
-              + 精英重裝
+              + 重裝畸變體
             </button>
             <button
               type="button"
@@ -630,7 +630,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 onClick={() => onFieldTerminalBuy?.('reroll')}
                 className="w-full px-3.5 py-2.5 bg-[#141e2b] hover:bg-[#1c2b3d] disabled:bg-slate-900 disabled:text-slate-600 border border-sky-600/70 text-sky-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
               >
-                <span className="font-semibold">升級模組重骰次數 +1</span>
+                <span className="font-semibold">改造模組重骰次數 +1</span>
                 <span className="font-mono font-bold">{snapshot.fieldTerminal.rerollCost} CR</span>
               </button>
               <button
@@ -639,7 +639,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 onClick={() => onFieldTerminalBuy?.('banish')}
                 className="w-full px-3.5 py-2.5 bg-[#241418] hover:bg-[#331b21] disabled:bg-slate-900 disabled:text-slate-600 border border-red-600/70 text-red-200 flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
               >
-                <span className="font-semibold">升級模組放逐次數 +1</span>
+                <span className="font-semibold">改造模組放逐次數 +1</span>
                 <span className="font-mono font-bold">{snapshot.fieldTerminal.banishCost} CR</span>
               </button>
               <button

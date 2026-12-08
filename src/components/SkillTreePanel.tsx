@@ -510,6 +510,9 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
               )}
             </div>
           )}
+          {searchQuery.trim() !== '' && searchMatches.length === 0 && (
+            <span className="text-[10px] text-slate-500">沒有符合名稱或效果的節點</span>
+          )}
         </div>
       </div>
 
