@@ -122,6 +122,7 @@ export class SoundSynth {
   }
 
   public playJump() {
+    if (!this.throttle('jump', 120)) return;
     this.playTone(220, 440, 0.1, 'sine', 0.06);
   }
 
@@ -145,6 +146,7 @@ export class SoundSynth {
   }
 
   public playDash() {
+    if (!this.throttle('dash', 120)) return;
     this.playTone(340, 120, 0.14, 'triangle', 0.07);
   }
 

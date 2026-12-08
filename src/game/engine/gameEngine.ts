@@ -1124,6 +1124,8 @@ export class TideGameEngine {
     this.pendingChoices = null;
     this.fieldTerminalOpen = false;
     this.pendingPodModule = false;
+    this.rewardApplied = false;
+    this.rewardSummary = undefined;
     this.weaponCooldowns = {};
     this.weaponMaxCooldowns = {};
     this.hazardWarning = null;
@@ -2904,8 +2906,8 @@ export class TideGameEngine {
     const mitigated = e.eliteAffix === 'armored' ? Math.max(1, Math.round(hit.damage * 0.7)) : hit.damage;
     e.hp -= mitigated;
     this.damageDealt += mitigated;
-    this.recentDmgEvents.push({ t: this.elapsedSec, dmg: hit.damage });
-    this.weaponDamageMap[weaponId] = (this.weaponDamageMap[weaponId] ?? 0) + hit.damage;
+    this.recentDmgEvents.push({ t: this.elapsedSec, dmg: mitigated });
+    this.weaponDamageMap[weaponId] = (this.weaponDamageMap[weaponId] ?? 0) + mitigated;
     e.hitFlashTimer = 0.055;
     e.hitSquashTimer = 0.14;
 
@@ -3236,7 +3238,9 @@ export class TideGameEngine {
             this.spawnShockwave(p.x, p.z, 0.4, p.aoeRadius, 0xf97316, 0.26);
             this.particles.burst(p.x, 0.8, p.z, 12, 0xf97316, 5.5, 0.18, 0.38, 8);
             for (const other of this.enemies) {
-              if (!other.dying && Math.hypot(other.x - p.x, other.z - p.z) <= p.aoeRadius + other.radius) {
+              if (other.dying || p.hitIds.has(other.id)) continue;
+              if (Math.hypot(other.x - p.x, other.z - p.z) <= p.aoeRadius + other.radius) {
+                p.hitIds.add(other.id);
                 this.damageEnemy(other, p.damage, p.weaponId ?? 'pyro_staff', p.knockback);
               }
             }
