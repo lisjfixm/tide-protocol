@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  PAIR_ELEMENTS,
   RARITY_COLOR,
   RARITY_LABEL,
   STAT_CAPS,
@@ -37,14 +38,6 @@ interface ModuleSelectModalProps {
 }
 
 const MODULE_TIERS: ModuleRarity[] = ['common', 'refined', 'advanced', 'elite', 'mythic'];
-
-const PAIR_ELEMENTS: Record<string, ElementType[]> = {
-  thermalGust: ['heat', 'wind'],
-  cryoAqua: ['cryo', 'aqua'],
-  geoTerra: ['geo', 'terra'],
-  arcConductor: ['arc', 'steel'],
-  nullToxin: ['null', 'toxin'],
-};
 
 export function previewStatsWithCard(base: PlayerStats, card: ModuleCardDef | null): PlayerStats {
   if (!card) return base;

@@ -4,7 +4,7 @@
  */
 import { ACCESSORY_MAP, ARMOR_MAP } from '../data/equipment';
 import { SKILL_TREE_NODES } from '../data/skillTree';
-import { STAT_CAPS, type ElementType } from '../data/types';
+import { ARMOR_SLOTS, STAT_CAPS, type ElementType } from '../data/types';
 import { getWeaponLevelStats, WEAPON_MAP } from '../data/weapons';
 import { getMaxWeaponSlots, profileToLoadout, type MetaProfile } from './metaStore';
 import { computePlayerStats } from './stats';
@@ -113,7 +113,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   );
 
   // 4. 元進度深度（強化樹、護甲／飾品完整度）
-  const armorSlotsFilled = (['helmet', 'chest', 'legs'] as const).filter((s) => Boolean(loadout.armor[s])).length;
+  const armorSlotsFilled = ARMOR_SLOTS.filter((s) => Boolean(loadout.armor[s])).length;
   const accFilled = (loadout.amulet ? 1 : 0) + (loadout.ring ? 1 : 0);
   const metaScore = Math.min(
     100,

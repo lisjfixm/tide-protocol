@@ -61,6 +61,28 @@ export type ElementPairKey =
   | 'arcConductor'
   | 'nullToxin';
 
+/** 元素聯組單一定義：聯組鍵 → 兩種構成元素；正向查表與卡面反向展示同源派生 */
+export const ELEMENT_PAIRS: ReadonlyArray<{
+  pair: ElementPairKey;
+  elements: readonly [ElementType, ElementType];
+}> = [
+  { pair: 'thermalGust', elements: ['heat', 'wind'] },
+  { pair: 'cryoAqua', elements: ['cryo', 'aqua'] },
+  { pair: 'geoTerra', elements: ['geo', 'terra'] },
+  { pair: 'arcConductor', elements: ['arc', 'steel'] },
+  { pair: 'nullToxin', elements: ['null', 'toxin'] },
+];
+
+/** 元素 → 聯組鍵 正向查表（由 ELEMENT_PAIRS 派生） */
+export const ELEMENT_PAIR_LOOKUP: Record<ElementType, ElementPairKey> = Object.fromEntries(
+  ELEMENT_PAIRS.flatMap(({ pair, elements }) => elements.map((el) => [el, pair])),
+) as Record<ElementType, ElementPairKey>;
+
+/** 聯組鍵 → 構成元素 反向查表（由 ELEMENT_PAIRS 派生） */
+export const PAIR_ELEMENTS: Record<ElementPairKey, readonly ElementType[]> = Object.fromEntries(
+  ELEMENT_PAIRS.map(({ pair, elements }) => [pair, elements]),
+) as unknown as Record<ElementPairKey, readonly ElementType[]>;
+
 /** 戰地終端四項現場支援價格（引擎扣款與 HUD 快照同一來源） */
 export const TERMINAL_COSTS = {
   heal: 18,
@@ -416,6 +438,9 @@ export interface SkillNodeDef {
 }
 
 export type ArmorSlot = 'helmet' | 'chest' | 'legs';
+
+/** 護甲槽位清單（聚合、存檔正規化、配裝診斷同一來源） */
+export const ARMOR_SLOTS: readonly ArmorSlot[] = ['helmet', 'chest', 'legs'];
 
 export interface ArmorItemDef {
   id: string;

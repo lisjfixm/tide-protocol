@@ -8,7 +8,7 @@ import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
 import type { DailyContractMetric } from '../data/dailyContracts';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import { SKILL_NODE_MAP } from '../data/skillTree';
-import type { ArmorSlot, ChestTier, DifficultyId, WeaponMasteryEntry, WeaponTelemetryItem } from '../data/types';
+import { ARMOR_SLOTS, BASE_PLAYER_STATS, type ArmorSlot, type ChestTier, type DifficultyId, type WeaponMasteryEntry, type WeaponTelemetryItem } from '../data/types';
 import { WEAPON_MAP } from '../data/weapons';
 import { rollSupplyChest, type ChestDropResult } from './chestLoot';
 import type { EquippedLoadout } from './stats';
@@ -219,7 +219,7 @@ function sanitizeIdList(raw: unknown, knownMap: Record<string, unknown>): string
 function sanitizeEquippedArmor(raw: unknown): Partial<Record<ArmorSlot, string>> {
   const out: Partial<Record<ArmorSlot, string>> = {};
   if (!raw || typeof raw !== 'object') return out;
-  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+  for (const slot of ARMOR_SLOTS) {
     const id = (raw as Record<string, unknown>)[slot];
     if (typeof id === 'string' && ARMOR_MAP[id]) out[slot] = id;
   }
@@ -235,7 +235,7 @@ function sanitizePreset(raw: unknown): LoadoutPreset | null {
     : [];
   const equippedArmor: Partial<Record<ArmorSlot, string>> = {};
   if (r.equippedArmor && typeof r.equippedArmor === 'object') {
-    for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+    for (const slot of ARMOR_SLOTS) {
       const id = (r.equippedArmor as Record<string, unknown>)[slot];
       if (typeof id === 'string') equippedArmor[slot] = id;
     }
@@ -483,7 +483,7 @@ export function resetProfile(): MetaProfile {
 }
 
 export function getMaxWeaponSlots(unlockedSkillIds: string[]): number {
-  let slots = 3;
+  let slots = BASE_PLAYER_STATS.weaponSlots;
   for (const id of unlockedSkillIds) {
     const n = SKILL_NODE_MAP[id];
     if (n?.statDelta?.weaponSlots) slots = Math.max(slots, n.statDelta.weaponSlots);
@@ -493,7 +493,7 @@ export function getMaxWeaponSlots(unlockedSkillIds: string[]): number {
 
 export function profileToLoadout(profile: MetaProfile): EquippedLoadout {
   const armor: EquippedLoadout['armor'] = {};
-  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+  for (const slot of ARMOR_SLOTS) {
     const id = profile.equippedArmor[slot];
     if (id && profile.ownedArmors[id]) {
       armor[slot] = { id, level: profile.ownedArmors[id].level };
@@ -842,7 +842,7 @@ export function applyLoadoutPreset(profile: MetaProfile, slotIndex: number): Met
     validWeapons.length > 0 ? validWeapons : profile.equippedWeaponIds;
 
   const validArmor: Partial<Record<ArmorSlot, string>> = {};
-  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+  for (const slot of ARMOR_SLOTS) {
     const aid = presetArmor[slot];
     if (aid && profile.ownedArmors[aid]) validArmor[slot] = aid;
   }
@@ -892,7 +892,7 @@ export function autoEquipBestLoadout(profile: MetaProfile): MetaProfile {
 
   // 護甲各部位取當前等級最大結構值最高者
   const bestArmor: Partial<Record<ArmorSlot, string>> = {};
-  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+  for (const slot of ARMOR_SLOTS) {
     let bestId: string | undefined;
     let bestVal = -1;
     for (const [aid, d] of Object.entries(profile.ownedArmors)) {

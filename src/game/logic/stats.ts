@@ -6,7 +6,9 @@ import { ACCESSORY_MAP, ARMOR_MAP } from '../data/equipment';
 import { MODULE_MAP } from '../data/modules';
 import { SKILL_NODE_MAP } from '../data/skillTree';
 import {
+  ARMOR_SLOTS,
   BASE_PLAYER_STATS,
+  ELEMENT_PAIR_LOOKUP,
   STAT_CAPS,
   STAT_FLOORS,
   type ArmorSlot,
@@ -85,7 +87,7 @@ export function computePlayerStats(
   let flatArmorHealth = 0;
   let equipDamagePct = 0;
 
-  for (const slot of ['helmet', 'chest', 'legs'] as ArmorSlot[]) {
+  for (const slot of ARMOR_SLOTS) {
     const eq = loadout.armor[slot];
     if (!eq) continue;
     const def = ARMOR_MAP[eq.id];
@@ -182,19 +184,6 @@ export function computePlayerStats(
 
   return s;
 }
-
-const ELEMENT_PAIR_LOOKUP: Record<ElementType, string> = {
-  heat: 'thermalGust',
-  wind: 'thermalGust',
-  cryo: 'cryoAqua',
-  aqua: 'cryoAqua',
-  geo: 'geoTerra',
-  terra: 'geoTerra',
-  arc: 'arcConductor',
-  steel: 'arcConductor',
-  null: 'nullToxin',
-  toxin: 'nullToxin',
-};
 
 /** 計算武器單次命中最終傷害（含元素聯組、多譜、同源、首領特化、暴擊） */
 export function computeHitDamage(params: {
