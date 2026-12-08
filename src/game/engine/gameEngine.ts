@@ -1082,6 +1082,9 @@ export class TideGameEngine {
     this.hitEdgeSide = null;
     this.hitEdgeTimer = 0;
     this.hazardWarning = null;
+    this.bladeSlashTimer = 0;
+    this.trailTimer = 0;
+    this.hazardTickTimer = 0;
 
     if (this.survivor) {
       this.survivor.root.position.set(0, 0, 0);
@@ -1119,6 +1122,7 @@ export class TideGameEngine {
 
   public returnToTitle() {
     this.clearCombatEntities();
+    this.rigPool.disposeAll();
     this.input.clearAll();
     this.phase = 'title';
     this.pendingChoices = null;
