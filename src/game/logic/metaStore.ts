@@ -191,6 +191,7 @@ function sanitizeMastery(raw: unknown): Record<string, WeaponMasteryEntry> {
   const out: Record<string, WeaponMasteryEntry> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!WEAPON_MAP[id]) continue;
     if (!entry || typeof entry !== 'object') continue;
     const e = entry as Partial<WeaponMasteryEntry>;
     out[id] = {

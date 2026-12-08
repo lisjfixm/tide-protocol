@@ -4,7 +4,7 @@
  */
 import { ACCESSORY_MAP, ARMOR_MAP } from '../data/equipment';
 import { SKILL_TREE_NODES } from '../data/skillTree';
-import type { ElementType } from '../data/types';
+import { STAT_CAPS, type ElementType } from '../data/types';
 import { getWeaponLevelStats, WEAPON_MAP } from '../data/weapons';
 import { getMaxWeaponSlots, profileToLoadout, type MetaProfile } from './metaStore';
 import { computePlayerStats } from './stats';
@@ -87,8 +87,8 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   const offenseScore = Math.min(100, Math.round(Math.log10(Math.max(10, effDps)) * 28));
 
   // 2. 生存指數（有效血量 EHP + 閃避 + 回血）
-  const armorMit = 1 - Math.min(50, stats.armor) / 100;
-  const evaMit = 1 - Math.min(80, stats.evasion) / 100;
+  const armorMit = 1 - Math.min(STAT_CAPS.armor, stats.armor) / 100;
+  const evaMit = 1 - Math.min(STAT_CAPS.evasion, stats.evasion) / 100;
   const ehp = stats.maxHealth / Math.max(0.15, armorMit * evaMit);
   const defenseScore = Math.min(100, Math.round(Math.log10(Math.max(20, ehp)) * 26 + stats.healthRegenPct * 4));
 

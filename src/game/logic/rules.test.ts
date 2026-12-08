@@ -931,3 +931,19 @@ test('Round5: corrupted save whitelists region, chest tiers, normalizes presets 
   assert.equal(p.showDamageNumbers, false);
   assert.equal(p.showRadar, true);
 });
+
+test('Round6: weapon mastery archive keys are filtered against WEAPON_MAP whitelist', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    weaponMastery: {
+      standard_blade: { totalDamage: 100, totalKills: 10, runsUsed: 2 },
+      hacked_weapon: { totalDamage: 999, totalKills: 99, runsUsed: 1 },
+    },
+  });
+  const res = importProfileJson(raw);
+  assert.equal(res.ok, true);
+  const p = res.profile!;
+  assert.equal(p.weaponMastery.standard_blade.totalKills, 10);
+  assert.equal(p.weaponMastery.hacked_weapon, undefined);
+});
