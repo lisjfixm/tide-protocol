@@ -19,13 +19,18 @@ export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random
   const entries = Object.entries(chest.dropRates) as [Rarity, number][];
   const total = entries.reduce((sum, [, pct]) => sum + pct, 0);
 
-  let roll = rng() * total;
-  let pickedRarity: Rarity = entries[0][0];
-  for (const [rarity, pct] of entries) {
-    roll -= pct;
-    if (roll <= 0) {
-      pickedRarity = rarity;
-      break;
+  // 防禦：掉率表為空（異常配置）時退回全池首條目的稀有度，避免取到 undefined
+  const fallbackRarity = WEAPONS[0] ?? ARMORS[0] ?? ACCESSORIES[0];
+  let pickedRarity: Rarity = fallbackRarity?.rarity ?? 'common';
+  if (entries.length > 0) {
+    let roll = rng() * total;
+    pickedRarity = entries[0][0];
+    for (const [rarity, pct] of entries) {
+      roll -= pct;
+      if (roll <= 0) {
+        pickedRarity = rarity;
+        break;
+      }
     }
   }
 

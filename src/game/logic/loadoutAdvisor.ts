@@ -139,7 +139,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   // 檢查是否有可升級的已持有護甲或飾品
   for (const [aid, d] of Object.entries(profile.ownedArmors)) {
     const def = ARMOR_MAP[aid];
-    const row = def?.levels[d.level - 1];
+    const row = def?.levels[Math.max(0, Math.min(def.levels.length - 1, d.level - 1))];
     if (def && row && row.upgradeCR !== null && row.copies !== null && d.copies >= row.copies && profile.credits >= row.upgradeCR) {
       suggestions.push(`「${def.name}」份數與信用點已足夠，可立即強化至 Lv.${d.level + 1}。`);
       break;
@@ -147,7 +147,7 @@ export function evaluateLoadout(profile: MetaProfile): LoadoutEvaluation {
   }
   for (const [accId, d] of Object.entries(profile.ownedAccessories)) {
     const def = ACCESSORY_MAP[accId];
-    const row = def?.levels[d.level - 1];
+    const row = def?.levels[Math.max(0, Math.min(def.levels.length - 1, d.level - 1))];
     if (def && row && row.upgradeCR !== null && row.copies !== null && d.copies >= row.copies && profile.credits >= row.upgradeCR) {
       suggestions.push(`「${def.name}」可強化至 Lv.${d.level + 1} 以直接提升全域輸出。`);
       break;

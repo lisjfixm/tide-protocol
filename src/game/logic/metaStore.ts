@@ -332,11 +332,15 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       : base.activeClassId;
   const equippedArmor = sanitizeEquippedArmor(parsed.equippedArmor);
   const equippedAmuletId =
-    parsed.equippedAmuletId && ACCESSORY_MAP[parsed.equippedAmuletId] && ownedAccessories[parsed.equippedAmuletId]
+    parsed.equippedAmuletId &&
+    ACCESSORY_MAP[parsed.equippedAmuletId]?.kind === 'amulet' &&
+    ownedAccessories[parsed.equippedAmuletId]
       ? parsed.equippedAmuletId
       : null;
   const equippedRingId =
-    parsed.equippedRingId && ACCESSORY_MAP[parsed.equippedRingId] && ownedAccessories[parsed.equippedRingId]
+    parsed.equippedRingId &&
+    ACCESSORY_MAP[parsed.equippedRingId]?.kind === 'ring' &&
+    ownedAccessories[parsed.equippedRingId]
       ? parsed.equippedRingId
       : null;
   return {
@@ -855,11 +859,15 @@ export function applyLoadoutPreset(profile: MetaProfile, slotIndex: number): Met
     equippedWeaponIds: finalWeapons,
     equippedArmor: validArmor,
     equippedAmuletId:
-      preset.equippedAmuletId && profile.ownedAccessories[preset.equippedAmuletId]
+      preset.equippedAmuletId &&
+      ACCESSORY_MAP[preset.equippedAmuletId]?.kind === 'amulet' &&
+      profile.ownedAccessories[preset.equippedAmuletId]
         ? preset.equippedAmuletId
         : null,
     equippedRingId:
-      preset.equippedRingId && profile.ownedAccessories[preset.equippedRingId]
+      preset.equippedRingId &&
+      ACCESSORY_MAP[preset.equippedRingId]?.kind === 'ring' &&
+      profile.ownedAccessories[preset.equippedRingId]
         ? preset.equippedRingId
         : null,
   };

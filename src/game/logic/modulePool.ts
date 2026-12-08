@@ -105,7 +105,7 @@ export function getCardIntraWeight(card: ModuleCardDef, state: ModulePoolState):
   if (card.key === 'probeLuck') {
     let ownedLuckCards = 0;
     for (const [id, cnt] of Object.entries(state.acquiredModules)) {
-      if (cnt > 0 && id.endsWith('_probeLuck')) ownedLuckCards += cnt;
+      if (cnt > 0 && MODULE_CARDS.find((c) => c.id === id)?.key === 'probeLuck') ownedLuckCards += cnt;
     }
     weight *= Math.pow(0.7, ownedLuckCards);
   }

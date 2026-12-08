@@ -1255,3 +1255,46 @@ test('Round8: supply chest RNG boundaries always resolve to a valid catalog entr
     }
   }
 });
+
+test('Round11: amulet/ring slots reject mismatched accessory kind on import', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    ownedAccessories: {
+      rusted_ring: { level: 1, copies: 1 },
+      rusted_amulet: { level: 1, copies: 1 },
+    },
+    equippedAmuletId: 'rusted_ring',
+    equippedRingId: 'rusted_amulet',
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  assert.ok(imported.profile);
+  assert.equal(imported.profile.equippedAmuletId, null);
+  assert.equal(imported.profile.equippedRingId, null);
+});
+
+test('Round11: loadout advisor tolerates out-of-range owned gear levels without throwing', () => {
+  const p0 = createInitialProfile();
+  const tainted: MetaProfile = {
+    ...p0,
+    ownedArmors: { rusted_chest: { level: 99, copies: 99 } },
+    ownedAccessories: { rusted_amulet: { level: 0, copies: 0 } },
+  };
+  const evalResult = evaluateLoadout(tainted);
+  assert.ok(evalResult.score >= 0 && evalResult.score <= 100);
+  assert.ok(Array.isArray(evalResult.suggestions));
+});
+
+test('Round11: probeLuck decay matches by card key; unknown acquired id does not count', () => {
+  const commonLuck = MODULE_CARDS.find((c) => c.id === 'common_probeLuck')!;
+  const state: ModulePoolState = {
+    level: 12,
+    stats: BASE_PLAYER_STATS,
+    acquiredModules: { unknown_probeLuck: 2 },
+    missesSinceAdvanced: 0,
+    missesSinceElite: 0,
+  };
+  // 舊後綴比對會誤減為 0.7^2=0.49；按 card.key 匹配時未知卡不計入，權重維持基準 1.0
+  assert.equal(getCardIntraWeight(commonLuck, state), 1.0);
+});
