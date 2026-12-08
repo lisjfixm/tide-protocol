@@ -22,6 +22,8 @@ export interface BuiltRegionScene {
   obstacles: ObstacleCollider[];
   keyLight: THREE.DirectionalLight;
   vista: HorrorVistaController;
+  /** 可供輕微脈動的晶簇道具（純視覺，不參與碰撞） */
+  crystalProps: THREE.Group[];
   dispose: () => void;
 }
 
@@ -151,6 +153,7 @@ export function buildRegionScene(
   const obstacleMats = createObstacleMaterialSet(textures.hazardMap, pal.accentGlow);
   const rng = makeSeededRng(region.index * 9173 + 31);
   const obstacles: ObstacleCollider[] = [];
+  const crystalProps: THREE.Group[] = [];
 
   const propPool: ('wreck_car' | 'barrier' | 'ruin_wall' | 'pillar' | 'crystal')[] =
     region.id === 'crystal_nest'
@@ -187,6 +190,7 @@ export function buildRegionScene(
     prop.group.position.set(px, 0, pz);
     prop.group.rotation.y = rotRight;
     group.add(prop.group);
+    if (kind === 'crystal') crystalProps.push(prop.group);
 
     const swap = Math.round(rotRight / (Math.PI / 2)) % 2 === 1;
     obstacles.push({
@@ -219,6 +223,7 @@ export function buildRegionScene(
     prop.group.position.set(edgeX, 0, edgeZ);
     prop.group.rotation.y = isUrban ? (Math.abs(edgeX) > Math.abs(edgeZ) ? 0 : Math.PI * 0.5) : angle + Math.PI * 0.5;
     group.add(prop.group);
+    if (kind === 'crystal') crystalProps.push(prop.group);
   }
 
   // 5. 場景邊緣灰霧、都市遠距高樓大廈／地下結構剪影與可開關克制恐怖細節
@@ -267,6 +272,7 @@ export function buildRegionScene(
     obstacles,
     keyLight,
     vista,
+    crystalProps,
     dispose,
   };
 }

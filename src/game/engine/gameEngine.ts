@@ -90,6 +90,8 @@ interface EnemyEntity {
   deathDirX: number;
   deathDirZ: number;
   gaitPhase: number;
+  /** 出生起身過渡進度 0→1（動畫回收後歸零，不影響數值） */
+  spawnTimer: number;
 }
 
 interface ProjectileEntity {
@@ -253,6 +255,7 @@ export class TideGameEngine {
   private coyoteTimer = 0;
   private airJumpsUsed = 0;
   private walkDist = 0;
+  private breathClock = 0;
   private invulnTimer = 0;
   private playerHitFlash = 0;
   private dashTimer = 0;
@@ -1627,6 +1630,7 @@ export class TideGameEngine {
     this.updateEnvEvents(dt);
     this.updateStatusAura(dt);
     this.updateAmbientWeather(dt);
+    this.updateEnvironmentCrystals();
     this.updateBeams(dt);
     this.updateShockwaves(dt);
   }
@@ -1684,6 +1688,16 @@ export class TideGameEngine {
       1.7,
       grav,
     );
+  }
+
+  /** 晶簇輕微脈動（純視覺縮放，不參與碰撞；複用場景內既有群組，不新建物件） */
+  private updateEnvironmentCrystals() {
+    const crystals = this.regionScene?.crystalProps;
+    if (!crystals || crystals.length === 0) return;
+    for (let i = 0; i < crystals.length; i++) {
+      const wave = Math.sin(this.vistaElapsed * 1.4 + i * 1.37);
+      crystals[i].scale.setScalar(1 + wave * 0.03);
+    }
   }
 
   private updatePlayer(dt: number) {
@@ -1803,16 +1817,20 @@ export class TideGameEngine {
     this.pScaleY = THREE.MathUtils.lerp(this.pScaleY, 1, scaleDamp);
 
     if (this.survivor) {
+      this.breathClock += dt;
+      const idle = this.grounded && speed <= 0.4;
+      const breath = idle ? Math.sin(this.breathClock * 2.2) * 0.03 : 0;
       this.survivor.root.position.set(this.px, 0, this.pz);
-      this.survivor.bodyPivot.position.y = this.py;
+      this.survivor.bodyPivot.position.y = this.py + breath;
       this.survivor.bodyPivot.rotation.y = this.pYaw;
       this.survivor.bodyPivot.scale.set(this.pScaleX, this.pScaleY, this.pScaleX);
 
       const swing = this.grounded && speed > 0.4 ? Math.sin(this.walkDist * 2.4) * 0.55 : 0;
+      const idleArm = idle ? Math.sin(this.breathClock * 2.2) * 0.04 : 0;
       this.survivor.leftLeg.rotation.x = swing;
       this.survivor.rightLeg.rotation.x = -swing;
-      this.survivor.leftArm.rotation.x = -swing * 0.7;
-      this.survivor.rightArm.rotation.x = swing * 0.7;
+      this.survivor.leftArm.rotation.x = -swing * 0.7 + idleArm;
+      this.survivor.rightArm.rotation.x = swing * 0.7 + idleArm;
 
       // 短刃斬擊殘影衰減
       if (this.bladeSlashTimer > 0) {
@@ -2383,6 +2401,7 @@ export class TideGameEngine {
       deathDirX: 0,
       deathDirZ: 1,
       gaitPhase: Math.random() * 6,
+      spawnTimer: 0,
     });
   }
 
@@ -2436,7 +2455,15 @@ export class TideGameEngine {
       deathDirX: 0,
       deathDirZ: 1,
       gaitPhase: 0,
+      spawnTimer: 0,
     });
+
+    // 首領登場震屏＋落地光環與塵粒（分裂體不重複強震）
+    if (splitDepth === 0) {
+      this.trauma = Math.min(1, this.trauma + 0.45);
+      this.spawnShockwave(pos.x, pos.z, 0.7, 6.0, 0xef4444, 0.4);
+      this.particles.burst(pos.x, 0.4, pos.z, 22, 0x78716c, 6.5, 0.22, 0.5, 10);
+    }
   }
 
   private createTelegraphRing(x: number, z: number, radius: number, colorHex: number): THREE.Mesh {
@@ -2664,14 +2691,56 @@ export class TideGameEngine {
         }
       }
 
+      // 出生起身過渡（動畫狀態，回收後隨 spawnTimer 歸零復位）
+      e.spawnTimer = Math.min(1, e.spawnTimer + dt / 0.45);
+      const spawnP = 1 - Math.pow(1 - e.spawnTimer, 2);
+
       e.gaitPhase += effSpeed * dt * 2.4;
       e.rig.bodyPivot.rotation.y = Math.atan2(nx, nz);
       const stride = Math.sin(e.gaitPhase);
-      e.rig.bodyPivot.position.y = Math.abs(stride) * 0.08;
-      e.rig.leftLeg.rotation.x = stride * 0.52;
-      e.rig.rightLeg.rotation.x = -stride * 0.52;
-      e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * 0.28;
-      e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * 0.28;
+
+      // 原型體態差異：前傾／後仰與步幅、擺臂幅度（純姿態，不改數值）
+      let lean = 0.05;
+      let strideAmp = 0.52;
+      let armSwing = 0.28;
+      if (e.archetype === 'charger') {
+        lean = 0.18;
+        strideAmp = 0.62;
+        armSwing = 0.34;
+      } else if (e.archetype === 'brute') {
+        lean = 0.1;
+        strideAmp = 0.38;
+        armSwing = 0.2;
+      } else if (e.archetype === 'boss') {
+        lean = 0.12;
+        strideAmp = 0.34;
+        armSwing = 0.18;
+      } else if (e.archetype === 'spitter') {
+        lean = -0.12;
+        strideAmp = 0.42;
+        armSwing = 0.24;
+      }
+
+      const moving = effSpeed > 0.35;
+      // 行走時步態起伏；駐留時胸口呼吸起伏
+      const bob = moving ? Math.abs(stride) * 0.08 : 0.035 + Math.sin(e.gaitPhase * 0.5) * 0.025;
+      e.rig.bodyPivot.position.y = bob;
+
+      // 受擊後仰（獨立 X 軸，不影響面向 yaw）
+      const hitLean = e.hitFlashTimer > 0 ? (e.hitFlashTimer / 0.055) * -0.16 : 0;
+      e.rig.bodyPivot.rotation.x = lean * (0.35 + 0.65 * spawnP) + hitLean;
+
+      e.rig.leftLeg.rotation.x = stride * strideAmp;
+      e.rig.rightLeg.rotation.x = -stride * strideAmp;
+      e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * armSwing;
+      e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * armSwing;
+
+      // 起身縮放僅在過渡期接管；完成後交回受擊擠壓邏輯，避免覆寫 squash
+      if (e.spawnTimer < 1) {
+        const baseScale =
+          e.archetype === 'boss' ? Math.max(0.45, 1 - e.splitDepth * 0.22) : e.isElite ? 1.22 : 1;
+        e.rig.bodyPivot.scale.setScalar(baseScale * (0.35 + 0.65 * spawnP));
+      }
     }
 
     // 怪物間多輪實體互斥分離（零 GC 複用暫存陣列，嚴禁怪物彼此重疊穿模）
@@ -3211,6 +3280,21 @@ export class TideGameEngine {
       p.mesh.position.set(p.x, p.y, p.z);
       if (p.boomerang) p.mesh.rotation.y += dt * 16;
 
+      // 彈道拖尾：低機率逐幀拖 1 粒殘影（複用粒子池，不新建幾何／材質）
+      if (Math.random() < dt * 20) {
+        this.particles.burst(
+          p.x,
+          p.y,
+          p.z,
+          1,
+          p.fromEnemy ? 0xa3e635 : 0x93c5fd,
+          0.6,
+          0.1,
+          0.22,
+          0,
+        );
+      }
+
       if (p.fromEnemy) {
         if (this.regionScene && this.regionScene.obstacles.length > 0) {
           const hitObs = resolveCircleObstacles(p.x, p.z, p.radius * 0.75, this.regionScene.obstacles);
@@ -3357,6 +3441,9 @@ export class TideGameEngine {
           this.hp = Math.min(this.maxHp, this.hp + pk.value);
           this.spawnCombatPopup(this.px, 2.0, this.pz, `+${pk.value}`, 'heal');
         }
+        // 拾取爆開粒子（複用粒子池，顏色依掉落類型）
+        const pickupColor = pk.kind === 'heart' ? 0x4ade80 : pk.kind === 'cr' ? 0xfbbf24 : 0x38bdf8;
+        this.particles.burst(pk.x, 0.55, pk.z, 8, pickupColor, 3.2, 0.13, 0.32, 5);
         this.combatGroup.remove(pk.mesh);
         this.pickups.splice(i, 1);
         if (leveledUp) {
