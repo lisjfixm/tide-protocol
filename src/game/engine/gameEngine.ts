@@ -262,7 +262,7 @@ export class TideGameEngine {
   private hp = 50;
   private maxHp = 50;
   private xp = 0;
-  private xpToNext = 24;
+  private xpToNext = 22;
   private level = 1;
   private wave = 1;
   private waveSpawnRemaining = 0;

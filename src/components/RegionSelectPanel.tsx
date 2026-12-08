@@ -426,7 +426,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
               <span className="text-slate-400 font-sans">
                 {diff.name}難度係數：
               </span>
-              <span className="text-slate-200">感染者結構 ×{diff.enemyHpMult}</span>
+              <span className="text-slate-200">感染者結構值 ×{diff.enemyHpMult}</span>
               <span className="text-slate-600">·</span>
               <span className="text-red-300">敵方傷害 ×{diff.enemyDmgMult}</span>
             </div>

@@ -49,10 +49,12 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<RunStatsSnapshot | null>(null);
   const [metaTab, setMetaTab] = useState<MetaTab | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastSeverity, setToastSeverity] = useState<'ok' | 'neutral'>('ok');
   const toastTimerRef = useRef<number | null>(null);
 
-  const pushToast = useCallback((msg: string) => {
+  const pushToast = useCallback((msg: string, severity: 'ok' | 'neutral' = 'ok') => {
     setToastMessage(msg);
+    setToastSeverity(severity);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
@@ -283,7 +285,7 @@ export default function App() {
         pushToast(`一鍵強化完成：升級 ${res.upgradedCount} 件裝備（消耗 ${res.totalSpentCR.toLocaleString()} CR）`);
         return res.profile;
       }
-      pushToast('目前沒有滿足信用點與份數條件的可升級護甲或飾品。');
+      pushToast('目前沒有滿足信用點與份數條件的可升級護甲或飾品。', 'neutral');
       return prev;
     });
   }, [commitProfile, pushToast]);
@@ -447,6 +449,7 @@ export default function App() {
           initialTab={metaTab}
           profile={profile}
           toastMessage={toastMessage}
+          toastSeverity={toastSeverity}
           onClose={() => setMetaTab(null)}
           onDeploy={handleStart}
           onSelectRegion={handleSelectRegion}

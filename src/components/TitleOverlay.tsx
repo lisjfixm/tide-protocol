@@ -125,7 +125,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 className="py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconMap className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>區域選擇</span>
+                <span>區域與難度</span>
               </button>
               <button
                 type="button"

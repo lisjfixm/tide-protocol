@@ -28,6 +28,7 @@ interface MetaHubModalProps {
   initialTab: MetaTab;
   profile: MetaProfile;
   toastMessage?: string | null;
+  toastSeverity?: 'ok' | 'neutral';
   onClose: () => void;
   onDeploy: () => void;
   onSelectRegion: (regionId: string, difficulty: DifficultyId) => void;
@@ -57,6 +58,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   initialTab,
   profile,
   toastMessage,
+  toastSeverity = 'ok',
   onClose,
   onDeploy,
   onSelectRegion,
@@ -162,9 +164,17 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
 
         {/* 全域戰術操作回饋 Toast */}
         {toastMessage && (
-          <div className="animate-hud-slide px-4 py-2 bg-[#132018] border-b border-lime-600/70 text-xs font-semibold text-lime-300 flex items-center justify-between">
+          <div
+            className={`animate-hud-slide px-4 py-2 border-b text-xs font-semibold flex items-center justify-between ${
+              toastSeverity === 'neutral'
+                ? 'bg-[#13181f] border-slate-700/70 text-slate-300'
+                : 'bg-[#132018] border-lime-600/70 text-lime-300'
+            }`}
+          >
             <span>{toastMessage}</span>
-            <span className="font-mono text-[10px] text-lime-400/80">SYNCED</span>
+            {toastSeverity !== 'neutral' && (
+              <span className="font-mono text-[10px] text-lime-400/80">SYNCED</span>
+            )}
           </div>
         )}
 
