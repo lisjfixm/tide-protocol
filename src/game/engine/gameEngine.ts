@@ -1050,6 +1050,13 @@ export class TideGameEngine {
     this.walkDist = 0;
     this.breathClock = 0;
     this.invulnTimer = 1.2;
+    this.playerHitFlash = 0;
+    if (this.survivor) {
+      for (const m of this.survivor.hitFlashMats) {
+        m.emissive.setHex(0x000000);
+        m.emissiveIntensity = 0;
+      }
+    }
     this.dashTimer = 0;
 
     this.xp = 0;
