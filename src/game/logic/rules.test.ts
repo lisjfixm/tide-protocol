@@ -4,6 +4,7 @@ import {
   BASE_PLAYER_STATS,
   STAT_CAPS,
   TERMINAL_COSTS,
+  type DifficultyId,
   type ElementPairKey,
   type ModuleCardDef,
 } from '../data/types';
@@ -19,6 +20,7 @@ import {
   claimMilestone,
   createInitialProfile,
   exportProfileJson,
+  getMaxWeaponSlots,
   importProfileJson,
   openSupplyChest,
   openSupplyChestsBatch,
@@ -946,4 +948,130 @@ test('Round6: weapon mastery archive keys are filtered against WEAPON_MAP whitel
   const p = res.profile!;
   assert.equal(p.weaponMastery.standard_blade.totalKills, 10);
   assert.equal(p.weaponMastery.hacked_weapon, undefined);
+});
+
+test('Round7: run rewards fall back to zero on unknown region or difficulty', () => {
+  const badRegion = computeRunRewards({
+    regionId: 'nonexistent_region',
+    difficulty: 'normal',
+    wavesCleared: 5,
+    targetWaves: 10,
+    kills: 20,
+    victory: false,
+  });
+  assert.equal(badRegion.creditsEarned, 0);
+  assert.deepEqual(badRegion.chestsEarned, {});
+
+  const badDifficulty = computeRunRewards({
+    regionId: 'outskirts_line',
+    difficulty: 'bogus' as DifficultyId,
+    wavesCleared: 5,
+    targetWaves: 10,
+    kills: 20,
+    victory: false,
+  });
+  assert.equal(badDifficulty.creditsEarned, 0);
+  assert.deepEqual(badDifficulty.chestsEarned, {});
+});
+
+test('Round7: defeated progress ratio clamps to [0.1, 0.85] and targetWaves 0 avoids division by zero', () => {
+  // wavesCleared 0 -> ratio floor 0.1; targetWaves 0 guarded by Math.max(1, ...)
+  const zeroWaves = computeRunRewards({
+    regionId: 'outskirts_line',
+    difficulty: 'normal',
+    wavesCleared: 0,
+    targetWaves: 0,
+    kills: 0,
+    victory: false,
+  });
+  assert.ok(Number.isFinite(zeroWaves.creditsEarned));
+  assert.ok(zeroWaves.creditsEarned >= 0);
+
+  const clearedAll = computeRunRewards({
+    regionId: 'outskirts_line',
+    difficulty: 'normal',
+    wavesCleared: 20,
+    targetWaves: 10,
+    kills: 0,
+    victory: false,
+  });
+  assert.ok(Number.isFinite(clearedAll.creditsEarned));
+  // ratio clamps to 0.85, so a deep defeat still yields more than the 0.1 floor
+  assert.ok(clearedAll.creditsEarned >= zeroWaves.creditsEarned);
+});
+
+test('Round7: incoming damage evasion branch, armor cap, minimum damage and zero thorns', () => {
+  const evaded = computeIncomingDamage({
+    rawDamage: 80,
+    stats: { ...BASE_PLAYER_STATS, evasion: 50 },
+    rng: () => 0.1,
+  });
+  assert.equal(evaded.evaded, true);
+  assert.equal(evaded.finalDamage, 0);
+  assert.equal(evaded.thornsReflect, 0);
+
+  const notEvaded = computeIncomingDamage({
+    rawDamage: 80,
+    stats: { ...BASE_PLAYER_STATS, evasion: 50 },
+    rng: () => 0.9,
+  });
+  assert.equal(notEvaded.evaded, false);
+
+  // Armor beyond STAT_CAPS.armor still applies the cap reduction
+  const overArmor = computeIncomingDamage({
+    rawDamage: 100,
+    stats: { ...BASE_PLAYER_STATS, armor: 80 },
+    rng: () => 0.99,
+  });
+  const capReduction = STAT_CAPS.armor / 100;
+  assert.equal(overArmor.finalDamage, Math.max(1, Math.round(100 * (1 - capReduction))));
+
+  // Minimum damage is 1; zero thorns reflects nothing
+  const chip = computeIncomingDamage({
+    rawDamage: 1,
+    stats: { ...BASE_PLAYER_STATS, thorns: 0 },
+    rng: () => 0.99,
+  });
+  assert.equal(chip.finalDamage, 1);
+  assert.equal(chip.thornsReflect, 0);
+});
+
+test('Round7: unknown weapon id falls back to the first weapon level stats', () => {
+  const fallback = getWeaponLevelStats('nonexistent_weapon', 1);
+  assert.ok(fallback && fallback.damage > 0);
+});
+
+test('Round7: probeLuck clamps to [0, STAT_CAPS.probeLuck] before tier weight scaling', () => {
+  const baseState = (probeLuck: number) => ({
+    level: 15,
+    stats: { ...BASE_PLAYER_STATS, probeLuck },
+    acquiredModules: {},
+    missesSinceAdvanced: 0,
+    missesSinceElite: 0,
+  });
+  const wZero = computeTierWeights(baseState(0));
+  const wNegative = computeTierWeights(baseState(-10));
+  const wCap = computeTierWeights(baseState(STAT_CAPS.probeLuck));
+  const wOver = computeTierWeights(baseState(200));
+
+  for (const tier of ['common', 'refined', 'advanced', 'elite', 'mythic'] as const) {
+    assert.ok(Math.abs(wNegative[tier] - wZero[tier]) < 1e-6);
+    assert.ok(Math.abs(wOver[tier] - wCap[tier]) < 1e-6);
+  }
+});
+
+test('Round7: max weapon slots start from base and stack with slot skill nodes', () => {
+  assert.equal(getMaxWeaponSlots([]), BASE_PLAYER_STATS.weaponSlots);
+  assert.equal(getMaxWeaponSlots(['slot_1']), 4);
+  assert.equal(getMaxWeaponSlots(['slot_3']), 6);
+  assert.equal(getMaxWeaponSlots(['dmg_2']), BASE_PLAYER_STATS.weaponSlots);
+});
+
+test('Round7: daily contracts pick three distinct ids and tolerate empty seed', () => {
+  for (const dateKey of ['', '2026-12-08', '2026-07-01', '2025-01-31']) {
+    const contracts = generateDailyContracts(dateKey);
+    assert.equal(contracts.length, 3);
+    const ids = new Set(contracts.map((c) => c.id));
+    assert.equal(ids.size, 3);
+  }
 });
