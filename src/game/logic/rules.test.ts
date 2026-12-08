@@ -10,7 +10,7 @@ import {
 } from '../data/types';
 import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
-import { computeTierWeights, getCardIntraWeight, rollModuleChoices } from './modulePool';
+import { BASE_TIER_WEIGHTS, computeTierWeights, getCardIntraWeight, rollModuleChoices, type ModulePoolState } from './modulePool';
 import { computeRunRewards, rollSupplyChest } from './chestLoot';
 import {
   applyLoadoutPreset,
@@ -24,13 +24,17 @@ import {
   importProfileJson,
   openSupplyChest,
   openSupplyChestsBatch,
+  profileToLoadout,
   recordRunMasteryAndContracts,
   saveLoadoutPreset,
+  selectOrUnlockClass,
   toggleEquipWeapon,
   unlockSkillNode,
   upgradeAccessoryLevel,
   upgradeAllAffordableGear,
   upgradeArmorLevel,
+  upgradeWeaponLevel,
+  type MetaProfile,
 } from './metaStore';
 import { evaluateMilestones, MILESTONES, MILESTONE_MAP } from '../data/milestones';
 import { evaluateLoadout } from './loadoutAdvisor';
@@ -1073,5 +1077,181 @@ test('Round7: daily contracts pick three distinct ids and tolerate empty seed', 
     assert.equal(contracts.length, 3);
     const ids = new Set(contracts.map((c) => c.id));
     assert.equal(ids.size, 3);
+  }
+});
+
+test('Round8: tier pity stacking only applies when the tier gate is open', () => {
+  const baseState = (level: number, missesAdvanced: number, missesElite: number) => ({
+    level,
+    stats: { ...BASE_PLAYER_STATS, probeLuck: 0 },
+    acquiredModules: {},
+    missesSinceAdvanced: missesAdvanced,
+    missesSinceElite: missesElite,
+  });
+  // Lv.5: advanced open, misses=5 => advanced weight = base 12 + pity 12
+  const wAdv = computeTierWeights(baseState(5, 5, 0));
+  assert.equal(wAdv.advanced, BASE_TIER_WEIGHTS.advanced * 2);
+  // Lv.1: advanced/elite closed, pity must not stack
+  const wClosed = computeTierWeights(baseState(1, 5, 8));
+  assert.equal(wClosed.advanced, 0);
+  assert.equal(wClosed.elite, 0);
+  // Lv.10: elite open, misses=8 => elite weight = base 4.5 + pity 4.5
+  const wElite = computeTierWeights(baseState(10, 0, 8));
+  assert.equal(wElite.elite, BASE_TIER_WEIGHTS.elite * 2);
+});
+
+test('Round8: unstackable owned same-key and capped stats exit the card pool', () => {
+  const state: ModulePoolState = {
+    level: 12,
+    stats: { ...BASE_PLAYER_STATS },
+    acquiredModules: {},
+    missesSinceAdvanced: 0,
+    missesSinceElite: 0,
+  };
+  const armorCard = MODULE_CARDS.find((c) => c.id === 'common_armor')!;
+  // Below cap: armor card still weighted
+  assert.ok(getCardIntraWeight(armorCard, state) > 0);
+  // At cap: armor card exits
+  const capped = { ...state, stats: { ...state.stats, armor: STAT_CAPS.armor } };
+  assert.equal(getCardIntraWeight(armorCard, capped), 0);
+
+  const heavyFrame = MODULE_CARDS.find((c) => c.id === 'advanced_heavyFrame')!;
+  assert.equal(heavyFrame.stackable, false);
+  const owned = { ...state, acquiredModules: { advanced_heavyFrame: 1 } };
+  assert.equal(getCardIntraWeight(heavyFrame, owned), 0);
+});
+
+test('Round8: hit damage skips unknown weapon ids, honors single source, non-crit branch, and floor damage', () => {
+  const stats = {
+    ...BASE_PLAYER_STATS,
+    damageMult: 1,
+    critChance: 1,
+    critDamage: 2,
+    singleSourceBonusPct: 20,
+  };
+  // Two steel weapons => same count >=2 => single-source bonus applies
+  const twoSteel = computeHitDamage({
+    baseDamage: 10,
+    weaponElement: 'steel',
+    equippedWeaponIds: ['standard_blade', 'shard_knife'],
+    stats,
+    isBoss: false,
+    rng: () => 0.999,
+  });
+  assert.equal(twoSteel.isCrit, false);
+  // One steel weapon => no single-source bonus, lower damage
+  const oneSteel = computeHitDamage({
+    baseDamage: 10,
+    weaponElement: 'steel',
+    equippedWeaponIds: ['standard_blade'],
+    stats,
+    isBoss: false,
+    rng: () => 0.999,
+  });
+  assert.ok(twoSteel.damage > oneSteel.damage);
+
+  // Unknown id mixed in does not corrupt element counting
+  const withGhost = computeHitDamage({
+    baseDamage: 10,
+    weaponElement: 'steel',
+    equippedWeaponIds: ['standard_blade', 'ghost_weapon'],
+    stats,
+    isBoss: false,
+    rng: () => 0.999,
+  });
+  assert.equal(withGhost.damage, oneSteel.damage);
+
+  // Floor damage is at least 1 even for a tiny raw hit
+  const chip = computeHitDamage({
+    baseDamage: 0.01,
+    weaponElement: 'steel',
+    equippedWeaponIds: ['standard_blade'],
+    stats: { ...stats, damageMult: 1 },
+    isBoss: false,
+    rng: () => 0.999,
+  });
+  assert.ok(chip.damage >= 1);
+});
+
+test('Round8: weapon upgrade guards unknown id, insufficient CR, and charges the level formula', () => {
+  const p0 = createInitialProfile();
+  // Unknown / not owned id
+  const ghost = upgradeWeaponLevel(p0, 'ghost_weapon');
+  assert.equal(ghost.ok, false);
+  assert.equal(ghost.cost, 0);
+  assert.equal(ghost.profile, p0);
+
+  // CR insufficient
+  const broke = { ...p0, credits: 0 };
+  const poor = upgradeWeaponLevel(broke, 'standard_blade');
+  assert.equal(poor.ok, false);
+  assert.equal(poor.profile, broke);
+
+  // Success: common factor 1, lv1 cost = round(20 * 1^2 * 1) = 20
+  const success = upgradeWeaponLevel(p0, 'standard_blade');
+  assert.equal(success.ok, true);
+  assert.equal(success.cost, 20);
+  assert.equal(success.profile.ownedWeapons.standard_blade.level, 2);
+  assert.equal(success.profile.credits, p0.credits - 20);
+});
+
+test('Round8: class selection guards unknown id, insufficient CR, and unlocks into roster', () => {
+  const p0 = createInitialProfile();
+  const ghost = selectOrUnlockClass(p0, 'ghost_class');
+  assert.equal(ghost.ok, false);
+
+  // Locked class with insufficient CR does not add to roster
+  const poor = selectOrUnlockClass(p0, 'shade_runner');
+  assert.equal(poor.ok, false);
+  assert.deepEqual(poor.profile.unlockedClasses, p0.unlockedClasses);
+
+  // Enough CR: unlock and activate, deduct costCR
+  const rich = { ...p0, credits: 1000 };
+  const unlocked = selectOrUnlockClass(rich, 'shade_runner');
+  assert.equal(unlocked.ok, true);
+  assert.equal(unlocked.profile.activeClassId, 'shade_runner');
+  assert.ok(unlocked.profile.unlockedClasses.includes('shade_runner'));
+  assert.equal(unlocked.profile.credits, rich.credits - 1000);
+
+  // Switching an already unlocked class costs no CR
+  const switchBack = selectOrUnlockClass(unlocked.profile, 'scavenger');
+  assert.equal(switchBack.ok, true);
+  assert.equal(switchBack.profile.activeClassId, 'scavenger');
+  assert.equal(switchBack.profile.credits, unlocked.profile.credits);
+});
+
+test('Round8: claim-all milestones returns zero on an empty claimable set', () => {
+  const p0 = createInitialProfile();
+  const res = claimAllMilestones(p0);
+  assert.equal(res.ok, false);
+  assert.equal(res.count, 0);
+  assert.equal(res.totalCR, 0);
+  assert.deepEqual(res.profile, p0);
+});
+
+test('Round8: profileToLoadout filters unowned equipped references', () => {
+  const p0 = createInitialProfile();
+  const tainted: MetaProfile = {
+    ...p0,
+    equippedWeaponIds: [...p0.equippedWeaponIds, 'ghost_weapon'],
+    equippedAmuletId: 'ghost_amulet',
+    equippedRingId: null,
+  };
+  const loadout = profileToLoadout(tainted);
+  assert.equal(loadout.weaponIds.includes('ghost_weapon'), false);
+  assert.equal(loadout.amulet, undefined);
+  assert.deepEqual(Object.keys(loadout.weaponLevels).sort(), Object.keys(tainted.ownedWeapons).sort());
+});
+
+test('Round8: supply chest RNG boundaries always resolve to a valid catalog entry', () => {
+  for (const tier of ['common', 'refined', 'advanced', 'elite', 'mythic'] as const) {
+    for (const rng of [() => 0, () => 0.999999]) {
+      const drop = rollSupplyChest(tier, rng);
+      let inCatalog = false;
+      if (drop.kind === 'weapon') inCatalog = Boolean(WEAPON_MAP[drop.id]);
+      else if (drop.kind === 'armor') inCatalog = Boolean(ARMOR_MAP[drop.id]);
+      else inCatalog = Boolean(ACCESSORY_MAP[drop.id]);
+      assert.equal(inCatalog, true);
+    }
   }
 });
