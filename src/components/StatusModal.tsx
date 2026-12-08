@@ -341,6 +341,7 @@ function SettingToggle({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className="w-full px-3 py-2 bg-[#0b1016] hover:bg-[#141c27] border border-slate-800 flex items-center justify-between text-xs cursor-pointer transition-colors"
     >
       <span className="flex items-center gap-2 text-slate-200 truncate">

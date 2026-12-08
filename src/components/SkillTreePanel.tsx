@@ -486,6 +486,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="搜尋技能節點名稱或效果"
             placeholder="搜尋節點名稱或效果（如：武器槽、暴擊、模擬場、重構評級）..."
             className="flex-1 min-w-[200px] bg-[#090d12] border border-slate-700/80 px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
           />

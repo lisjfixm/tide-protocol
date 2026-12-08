@@ -559,6 +559,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdatePrefs({ colorblindMode: !profile.colorblindMode })}
+                aria-pressed={profile.colorblindMode}
                 className="bg-[#101620] hover:bg-[#162030] border border-slate-800 p-3 flex items-center justify-between cursor-pointer"
               >
                 <span className="text-slate-200 font-semibold">色盲高對比配色</span>
@@ -569,6 +570,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdatePrefs({ floatingJoystick: !profile.floatingJoystick })}
+                aria-pressed={profile.floatingJoystick}
                 className="bg-[#101620] hover:bg-[#162030] border border-slate-800 p-3 flex items-center justify-between cursor-pointer"
               >
                 <span className="text-slate-200 font-semibold">行動端動態搖桿</span>
@@ -609,6 +611,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
             <textarea
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
+              aria-label="貼上先前匯出的存檔 JSON 字串以還原進度"
               placeholder="在此貼上先前匯出的存檔 JSON 字串以還原進度..."
               rows={4}
               className="w-full bg-[#090d12] border border-slate-700 p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500"

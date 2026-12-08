@@ -10,6 +10,7 @@ import {
   RARITY_COLOR,
   RARITY_LABEL,
   STAT_CAPS,
+  STAT_FLOORS,
   type ElementType,
   type ModuleCardDef,
   type ModuleRarity,
@@ -65,13 +66,25 @@ export function previewStatsWithCard(base: PlayerStats, card: ModuleCardDef | nu
       : base.knockbackResist,
     lifesteal: d.lifesteal ? base.lifesteal + d.lifesteal : base.lifesteal,
     moveSpeedMult: d.moveSpeedMult
-      ? Math.max(0.45, Number((base.moveSpeedMult + d.moveSpeedMult).toFixed(2)))
+      ? Math.max(STAT_FLOORS.moveSpeedMult, Number((base.moveSpeedMult + d.moveSpeedMult).toFixed(2)))
       : base.moveSpeedMult,
     projectileSpeedMult: d.projectileSpeedMult
       ? Number((base.projectileSpeedMult + d.projectileSpeedMult).toFixed(2))
       : base.projectileSpeedMult,
     healthRegenPct: d.regenPct ? base.healthRegenPct + d.regenPct : base.healthRegenPct,
-    payloadSize: d.payloadSize ? Math.max(0.5, base.payloadSize + d.payloadSize) : base.payloadSize,
+    payloadSize: d.payloadSize ? Math.max(STAT_FLOORS.payloadSize, base.payloadSize + d.payloadSize) : base.payloadSize,
+    elementPairBonus: d.elementPair
+      ? {
+          ...base.elementPairBonus,
+          [d.elementPair.pair]: (base.elementPairBonus[d.elementPair.pair] ?? 0) + d.elementPair.pct,
+        }
+      : base.elementPairBonus,
+    multiSpectrumPerElPct: d.multiSpectrumPct
+      ? base.multiSpectrumPerElPct + d.multiSpectrumPct
+      : base.multiSpectrumPerElPct,
+    singleSourceBonusPct: d.singleSourcePct
+      ? base.singleSourceBonusPct + d.singleSourcePct
+      : base.singleSourceBonusPct,
     probeLuck: d.probeLuck
       ? capped(STAT_CAPS.probeLuck, base.probeLuck + d.probeLuck)
       : base.probeLuck,
