@@ -417,7 +417,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="panel-enter grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* ==================== 左欄：作戰配置總覽與實時面板 ==================== */}
       <aside className="lg:col-span-4 flex flex-col gap-4 bg-[#0d1218] border border-slate-800 p-4">
         {/* 出戰職業摘要 */}
@@ -636,7 +636,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                     setSubTab('weapons');
                     setSelectedWeaponId(wid);
                   }}
-                  className={`relative h-[72px] p-1.5 border flex flex-col items-center justify-between cursor-pointer transition-colors overflow-hidden ${
+                  className={`card-lift relative h-[72px] p-1.5 border flex flex-col items-center justify-between cursor-pointer transition-colors overflow-hidden ${
                     isSelected
                       ? 'bg-[#1a2330] border-amber-400/90'
                       : 'bg-[#131a23] border-slate-700/80 hover:border-slate-500'
@@ -1215,7 +1215,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                 ))}
               </div>
               {filteredWeaponIds.length === 0 ? (
-                <div className="bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
+                <div className="float-idle bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
                   {ownedWeaponIds.length === 0
                     ? '尚未取得任何武器，可前往補給箱回收武器藍圖。'
                     : '目前篩選條件下沒有符合的武器，可切換稀有度或元素條件。'}
@@ -1238,7 +1238,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                       key={wid}
                       type="button"
                       onClick={() => setSelectedWeaponId(wid)}
-                      className={`relative text-left p-3 border transition-colors cursor-pointer flex items-center gap-3 overflow-hidden ${
+                      className={`card-lift relative text-left p-3 border transition-colors cursor-pointer flex items-center gap-3 overflow-hidden ${
                         selected
                           ? 'bg-[#1a2330] border-amber-400'
                           : equipped
@@ -1643,7 +1643,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
 
                 {/* 精簡 3 欄裝備格（單擊切換主檢視台，附即時數值差） */}
                 {filteredGearItems.length === 0 ? (
-                  <div className="bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
+                  <div className="float-idle bg-[#10151d] border border-slate-800 p-5 text-center text-xs text-slate-400">
                     目前篩選條件下沒有符合的裝備，可切換槽位或取消「僅看可強化」。
                   </div>
                 ) : (
@@ -1658,7 +1658,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                           type="button"
                           onClick={() => setSelectedGearKey(item.key)}
                           style={radialWash ? { backgroundImage: radialWash } : undefined}
-                          className={`relative p-3 border text-left flex flex-col gap-2 cursor-pointer transition-colors overflow-hidden ${
+                          className={`card-lift relative p-3 border text-left flex flex-col gap-2 cursor-pointer transition-colors overflow-hidden ${
                             isSelected
                               ? 'bg-[#182230] border-amber-400/90'
                               : item.equipped

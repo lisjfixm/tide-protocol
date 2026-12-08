@@ -75,7 +75,7 @@ function TacticalSectorBlueprint({ region }: { region: RegionDef }) {
   }
 
   return (
-    <div className="relative bg-[#080c11] border border-slate-800 p-3 flex flex-col gap-2">
+    <div className="panel-enter relative bg-[#080c11] border border-slate-800 p-3 flex flex-col gap-2">
       <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
         <span>SECTOR-{String(region.index).padStart(2, '0')} TOPOGRAPHY</span>
         <span style={{ color: hazard.color }}>{hazard.label}</span>

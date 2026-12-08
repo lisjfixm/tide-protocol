@@ -403,7 +403,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3 h-full min-h-[560px]">
+    <div className="panel-enter flex flex-col gap-3 h-full min-h-[560px]">
       {/* ==================== 頂部總覽與語意聚焦導覽列（無上下左右分頁） ==================== */}
       <div className="bg-[#0c1118] border border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -548,7 +548,7 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
             width="3400"
             height="2200"
             viewBox="-1500 -900 3400 2200"
-            className="absolute -left-[1500px] -top-[900px] pointer-events-none overflow-visible"
+            className="skill-link absolute -left-[1500px] -top-[900px] pointer-events-none overflow-visible"
             aria-hidden="true"
           >
             {/* 中心樞紐同心定位環 */}
@@ -714,6 +714,8 @@ export const SkillTreePanel: React.FC<SkillTreePanelProps> = ({
                         : undefined,
                 }}
                 className={`absolute ${sizeClass} ${bgClass} border-2 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                  canBuy ? 'node-pulse-ready' : ''
+                } ${
                   isPending ? 'border-dashed' : ''
                 }`}
               >

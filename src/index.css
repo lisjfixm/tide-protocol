@@ -99,6 +99,113 @@
   100% { transform: translateX(260%) skewX(-22deg); }
 }
 
+/* ==================== 第九輪：界面動畫體系（純 CSS 收口，零依賴） ==================== */
+
+/* 遮罩層淡入 */
+@keyframes overlay-fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* 面板統一進場：淡入 + 上浮 + 微縮放 */
+@keyframes panel-rise-enter {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 抽取翻牌：側向翻轉 + 上浮落點 */
+@keyframes card-flip-in {
+  0% { opacity: 0; transform: perspective(600px) rotateY(72deg) translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: perspective(600px) rotateY(0deg) translateY(0) scale(1); }
+}
+
+/* 提示 / 標籤滑入 */
+@keyframes toast-rise-in {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* 可解鎖節點呼吸脈衝（只動光暈，不佔用定位 transform） */
+@keyframes node-pulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(148, 163, 184, 0.22), inset 0 0 8px rgba(148, 163, 184, 0.10); }
+  50% { box-shadow: 0 0 22px rgba(226, 178, 92, 0.40), inset 0 0 12px rgba(226, 178, 92, 0.18); }
+}
+
+/* 空態 / 鎖定態輕微漂浮 */
+@keyframes float-idle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* 數值變化彈跳（由關鍵字 key 變更觸發重掛） */
+@keyframes value-pop {
+  0% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* 遮罩層淡入 */
+.overlay-fade {
+  animation: overlay-fade-in 0.18s ease-out;
+}
+
+/* 面板進場（統一節奏，保留既有 animate-modal-enter 以相容） */
+.panel-enter {
+  animation: panel-rise-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 卡片懸停抬升（transition 收口；不含定位 transform 的卡片使用） */
+.card-lift {
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.card-lift:hover {
+  transform: translateY(-3px);
+}
+.card-lift:focus-visible {
+  transform: translateY(-3px);
+}
+
+/* 戰術按鈕觸覺反饋：懸停微抬、按下回彈 */
+.btn-tactile {
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.btn-tactile:hover {
+  transform: translateY(-1px);
+}
+.btn-tactile:active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* 抽取翻牌進場（搭配 animationDelay 做階梯落點） */
+.card-flip-in {
+  animation: card-flip-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 可解鎖節點呼吸脈衝 */
+.node-pulse-ready {
+  animation: node-pulse 1.6s ease-in-out infinite;
+}
+
+/* 空態 / 鎖定態漂浮 */
+.float-idle {
+  animation: float-idle 3.2s ease-in-out infinite;
+}
+
+/* 數值彈跳 */
+.value-pop {
+  display: inline-block;
+  animation: value-pop 0.22s ease-out;
+}
+
+/* toast / 標籤滑入 */
+.toast-rise {
+  animation: toast-rise-in 0.2s ease-out both;
+}
+
+/* 技能樹連線漸顯過渡（SVG path，不佔布局） */
+.skill-link path {
+  transition: stroke-opacity 0.3s ease, stroke 0.3s ease;
+}
+
 .animate-crate-decrypt {
   animation: crate-decrypt-pulse 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -134,7 +241,17 @@
   .animate-card-deal,
   .animate-hud-slide,
   .animate-low-hp,
-  .rarity-sheen-bar {
+  .rarity-sheen-bar,
+  .overlay-fade,
+  .panel-enter,
+  .card-lift,
+  .btn-tactile,
+  .card-flip-in,
+  .node-pulse-ready,
+  .float-idle,
+  .value-pop,
+  .toast-rise {
     animation: none;
+    transition: none;
   }
 }

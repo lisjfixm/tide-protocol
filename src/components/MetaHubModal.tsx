@@ -109,12 +109,12 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="作戰整備與元進度中心"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-2 sm:p-4 md:p-6"
+      className="overlay-fade fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-2 sm:p-4 md:p-6"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="animate-modal-enter relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden outline-none"
+        className="panel-enter relative w-full max-w-[1180px] h-[min(820px,94vh)] bg-[#0f141b] border border-slate-700/90 flex flex-col shadow-2xl overflow-hidden outline-none"
       >
         {/* 頂部戰術導覽與資產列 */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0a0e13]">
@@ -165,7 +165,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
         {/* 全域戰術操作回饋 Toast */}
         {toastMessage && (
           <div
-            className={`animate-hud-slide px-4 py-2 border-b text-xs font-semibold flex items-center justify-between ${
+            className={`toast-rise px-4 py-2 border-b text-xs font-semibold flex items-center justify-between ${
               toastSeverity === 'neutral'
                 ? 'bg-[#13181f] border-slate-700/70 text-slate-300'
                 : 'bg-[#132018] border-lime-600/70 text-lime-300'

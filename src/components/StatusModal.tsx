@@ -74,12 +74,12 @@ export const StatusModal: React.FC<StatusModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-4"
+      className="overlay-fade fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/86 p-3 sm:p-4"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="animate-modal-enter relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll outline-none"
+        className="panel-enter relative w-full max-w-[560px] bg-[#0f141c] border border-slate-700/90 p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto tactical-scroll outline-none"
       >
         <CornerBrackets color={accentColor} />
         <div
@@ -266,7 +266,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
             <button
               type="button"
               onClick={onResume}
-              className="tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+              className="btn-tactile tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
             >
               繼續行動
             </button>
@@ -277,7 +277,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                   type="button"
                   data-testid="continue-endless-btn"
                   onClick={onContinueEndless}
-                  className="tactical-cut w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+                  className="btn-tactile tactical-cut w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
                 >
                   進入無盡超載尸潮（保留獎勵繼續挑戰）
                 </button>
@@ -286,7 +286,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                 type="button"
                 data-start="true"
                 onClick={onRestart}
-                className="tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
+                className="btn-tactile tactical-cut w-full py-3 bg-[#d97706] hover:bg-[#ea8c1a] text-slate-950 font-bold text-sm tracking-wider cursor-pointer transition-colors"
               >
                 再次部署
               </button>
@@ -298,7 +298,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               <button
                 type="button"
                 onClick={onRestart}
-                className="py-2.5 bg-[#161e29] hover:bg-[#202b3a] border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                className="btn-tactile py-2.5 bg-[#161e29] hover:bg-[#202b3a] border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
               >
                 再次部署
               </button>
@@ -306,7 +306,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
             <button
               type="button"
               onClick={onReturnTitle}
-              className={`py-2.5 bg-[#161e29] hover:bg-[#202b3a] border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors ${
+              className={`btn-tactile py-2.5 bg-[#161e29] hover:bg-[#202b3a] border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors ${
                 isPause ? '' : 'col-span-2'
               }`}
             >

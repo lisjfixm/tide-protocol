@@ -209,12 +209,12 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
       aria-modal="true"
       aria-label="選擇改造模組"
       data-testid="module-select-modal"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-3 sm:p-5 overflow-y-auto"
+      className="overlay-fade fixed inset-0 z-30 flex items-center justify-center bg-[#070a0e]/88 p-3 sm:p-5 overflow-y-auto"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="animate-modal-enter relative w-full max-w-[980px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto outline-none"
+        className="panel-enter relative w-full max-w-[980px] bg-[#0f141b] border border-slate-700/90 shadow-2xl overflow-hidden my-auto outline-none"
       >
         <CornerBrackets color="rgba(245,158,11,0.6)" />
         <div className="h-[2px] w-full bg-amber-500" />
@@ -243,7 +243,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
               onClick={() => {
                 if (inputReady) onReroll();
               }}
-              className="px-3.5 py-2 bg-[#161f2b] hover:bg-[#1f2b3c] disabled:bg-[#11151c] border border-slate-700 disabled:border-slate-800 text-amber-300 disabled:text-slate-500 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
+              className="btn-tactile px-3.5 py-2 bg-[#161f2b] hover:bg-[#1f2b3c] disabled:bg-[#11151c] border border-slate-700 disabled:border-slate-800 text-amber-300 disabled:text-slate-500 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed flex items-center gap-1.5 transition-colors"
             >
               <IconReroll className="w-3.5 h-3.5" />
               <span>戰術重骰 ({rerollsLeft})</span>
@@ -308,7 +308,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                       ? `inset 0 0 16px ${color}14`
                       : undefined,
                 }}
-                className="animate-card-deal relative text-left bg-[#131922] hover:bg-[#182230] border border-slate-700/80 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-150 cursor-pointer group overflow-hidden"
+                className="card-flip-in relative text-left bg-[#131922] hover:bg-[#182230] border border-slate-700/80 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-[background-color,border-color] duration-150 cursor-pointer group overflow-hidden"
               >
                 <div
                   className="absolute top-0 left-0 right-0 h-[3px]"

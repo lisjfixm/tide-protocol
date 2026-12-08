@@ -290,7 +290,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
   const dropRateEntries = Object.entries(chestDef.dropRates) as [Rarity, number][];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="panel-enter flex flex-col gap-5">
       {/* ==================== 主解碼艙：左視覺舞台 / 右掉率與開箱操作 ==================== */}
       <div className="relative bg-[#0e131a] border border-slate-700/90 p-5 overflow-hidden">
         <CornerBrackets color={latestEntry ? RARITY_COLOR[latestEntry.drop.rarity] : tierColor} />
@@ -522,7 +522,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 data-testid="open-owned-chest"
                 disabled={ownedCount <= 0 || decrypting}
                 onClick={() => triggerOpen(false)}
-                className="tactical-cut py-3 px-4 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                className="btn-tactile tactical-cut py-3 px-4 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
               >
                 開啟庫存 ({ownedCount})
               </button>
@@ -531,7 +531,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 data-testid="buy-open-chest"
                 disabled={profile.credits < chestDef.costCR || decrypting}
                 onClick={() => triggerOpen(true)}
-                className="tactical-cut py-3 px-4 text-xs font-bold font-mono tabular-nums bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                className="btn-tactile tactical-cut py-3 px-4 text-xs font-bold font-mono tabular-nums bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 cursor-pointer disabled:cursor-not-allowed transition-colors whitespace-nowrap"
               >
                 {chestDef.costCR.toLocaleString()} CR 購買並開啟
               </button>
@@ -542,7 +542,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                     data-testid="open-batch-chest"
                     disabled={decrypting}
                     onClick={() => triggerBatchOpen(false)}
-                    className="flex-1 py-2.5 px-4 text-xs font-bold bg-[#142334] hover:bg-[#1c324a] border border-sky-500/70 text-sky-200 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="btn-tactile flex-1 py-2.5 px-4 text-xs font-bold bg-[#142334] hover:bg-[#1c324a] border border-sky-500/70 text-sky-200 cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     一鍵連開庫存 ×{Math.min(5, ownedCount)}
                   </button>
@@ -551,7 +551,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                       type="button"
                       disabled={decrypting}
                       onClick={() => triggerBatchOpen(true)}
-                      className="px-4 py-2.5 text-xs font-bold bg-[#1f2937] hover:bg-[#2c3b4f] border border-amber-500/70 text-amber-300 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                      className="btn-tactile px-4 py-2.5 text-xs font-bold bg-[#1f2937] hover:bg-[#2c3b4f] border border-amber-500/70 text-amber-300 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
                     >
                       開啟全部 ({Math.min(50, ownedCount)})
                     </button>
@@ -585,7 +585,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                   setLatestEntry(null);
                   setFeedbackMsg(null);
                 }}
-                className={`relative p-3 border text-left flex flex-col items-center gap-2 cursor-pointer transition-colors ${
+                className={`card-lift relative p-3 border text-left flex flex-col items-center gap-2 cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#17212e] border-amber-400'
                     : 'bg-[#111720] border-slate-800 hover:border-slate-600'

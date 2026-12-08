@@ -189,7 +189,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="panel-enter flex flex-col gap-4">
       {/* 頂部子頁籤與總進度摘要 */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div className="flex items-center gap-2">
@@ -319,7 +319,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
 
           {/* 里程碑卡片格網 */}
           {filteredMilestones.length === 0 ? (
-            <div className="bg-[#0c1118] border border-slate-800 p-6 text-center text-xs text-slate-400">
+            <div className="float-idle bg-[#0c1118] border border-slate-800 p-6 text-center text-xs text-slate-400">
               此篩選條件下尚無符合的戰術里程碑。
             </div>
           ) : (
