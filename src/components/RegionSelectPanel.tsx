@@ -217,6 +217,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
               <button
                 key={r.id}
                 type="button"
+                aria-pressed={active}
                 data-testid={`region-card-${r.id}`}
                 onClick={() => onSelectRegion(r.id, profile.selectedDifficulty)}
                 className={`relative text-left px-3.5 py-2.5 border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
@@ -365,6 +366,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
                 <button
                   key={dId}
                   type="button"
+                  aria-pressed={active}
                   data-testid={`difficulty-${dId}`}
                   onClick={() => onSelectRegion(selectedRegion.id, dId)}
                   className={`px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${

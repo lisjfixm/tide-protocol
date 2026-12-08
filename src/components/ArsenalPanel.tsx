@@ -943,6 +943,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={subTab === item.id}
                 onClick={() => setSubTab(item.id)}
                 className={`px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                   subTab === item.id
@@ -1186,6 +1187,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                     <button
                       key={rf}
                       type="button"
+                      aria-pressed={rarityFilter === rf}
                       onClick={() => setRarityFilter(rf)}
                       className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${
                         rarityFilter === rf
@@ -1203,6 +1205,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                   <button
                     key={ef}
                     type="button"
+                    aria-pressed={elementFilter === ef}
                     onClick={() => setElementFilter(ef)}
                     className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${
                       elementFilter === ef
@@ -1615,6 +1618,7 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                         <button
                           key={chip.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setGearSlotFilter(chip.id)}
                           className={`px-2.5 py-1 text-xs border cursor-pointer transition-colors font-mono tabular-nums ${
                             active

@@ -691,6 +691,7 @@ function SubTabBtn({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer transition-colors flex items-center gap-1.5 ${
         active
           ? 'bg-amber-600 border-amber-500 text-slate-950'
@@ -715,6 +716,7 @@ function FilterChip({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`px-2.5 py-1 text-[11px] font-medium border cursor-pointer transition-colors ${
         active
           ? 'bg-slate-200 border-slate-200 text-slate-950 font-bold'

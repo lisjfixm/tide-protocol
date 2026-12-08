@@ -580,6 +580,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
               <button
                 key={tier}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   setSelectedTier(tier);
                   setLatestEntry(null);
