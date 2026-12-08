@@ -1048,6 +1048,7 @@ export class TideGameEngine {
     this.coyoteTimer = 0;
     this.airJumpsUsed = 0;
     this.walkDist = 0;
+    this.breathClock = 0;
     this.invulnTimer = 1.2;
     this.dashTimer = 0;
 
@@ -2526,6 +2527,9 @@ export class TideGameEngine {
       const freezeSlow = e.freezeTimer > 0 ? 0.35 : 1.0;
       if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
 
+      // 出生起身過渡在所有存活狀態（含蓄力／衝刺）下統一推進，避免卡在起身中間態
+      e.spawnTimer = Math.min(1, e.spawnTimer + dt / 0.45);
+
       // 受擊擠壓回彈（Squash & Stretch）
       if (e.hitSquashTimer && e.hitSquashTimer > 0) {
         e.hitSquashTimer = Math.max(0, e.hitSquashTimer - dt);
@@ -2691,8 +2695,7 @@ export class TideGameEngine {
         }
       }
 
-      // 出生起身過渡（動畫狀態，回收後隨 spawnTimer 歸零復位）
-      e.spawnTimer = Math.min(1, e.spawnTimer + dt / 0.45);
+      // 出生起身進度（spawnTimer 已在上方統一推進）
       const spawnP = 1 - Math.pow(1 - e.spawnTimer, 2);
 
       e.gaitPhase += effSpeed * dt * 2.4;
