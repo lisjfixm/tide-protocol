@@ -354,6 +354,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
   if (Object.keys(ownedWeapons).length === 0) {
     ownedWeapons['standard_blade'] = { level: 1, copies: 1 };
   }
+  // 此時 ownedWeapons 必非空：上方空池已回填 standard_blade，首把武器取值安全
   const finalWeaponIds = equippedWeaponIds.length > 0 ? equippedWeaponIds : [Object.keys(ownedWeapons)[0]];
   return {
     ...base,

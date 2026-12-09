@@ -15,8 +15,9 @@ export interface ChestDropResult {
 
 /** 依 GDD 9.1.2 常規五箱掉率表抽取單次戰利品 */
 export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random): ChestDropResult {
+  // 防禦：未知 tier（異常配置）時以空表走全池首條目退避，避免讀到 undefined 的 dropRates
   const chest = SUPPLY_CHESTS[tier];
-  const entries = Object.entries(chest.dropRates) as [Rarity, number][];
+  const entries = chest ? (Object.entries(chest.dropRates) as [Rarity, number][]) : [];
   const total = entries.reduce((sum, [, pct]) => sum + pct, 0);
 
   // 防禦：掉率表為空（異常配置）時退回全池首條目的稀有度，避免取到 undefined

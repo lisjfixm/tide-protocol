@@ -727,6 +727,17 @@ test('rollSupplyChest returns a valid catalog entry for every tier', () => {
   }
 });
 
+test('Round13: unknown chest tier falls back to catalog without throwing', () => {
+  const drop = rollSupplyChest('__nonexistent_tier__' as ChestTier, () => 0.5);
+  const inMap =
+    drop.kind === 'weapon'
+      ? WEAPON_MAP[drop.id]
+      : drop.kind === 'armor'
+        ? ARMOR_MAP[drop.id]
+        : ACCESSORY_MAP[drop.id];
+  assert.ok(inMap, `${drop.kind} ${drop.id}`);
+});
+
 test('Round3: full-tree milestone target matches open node catalog and advisor denominator', () => {
   assert.equal(SKILL_TREE_NODES.length, 71);
   const fullTree = MILESTONE_MAP['s_node_70'];
@@ -1063,6 +1074,25 @@ test('Round7: probeLuck clamps to [0, STAT_CAPS.probeLuck] before tier weight sc
     assert.ok(Math.abs(wNegative[tier] - wZero[tier]) < 1e-6);
     assert.ok(Math.abs(wOver[tier] - wCap[tier]) < 1e-6);
   }
+});
+
+test('Round13: module pool tolerates partial stats without NaN weights', () => {
+  const partial = { ...BASE_PLAYER_STATS } as Partial<typeof BASE_PLAYER_STATS>;
+  delete partial.probeLuck;
+  delete partial.armor;
+  const state = {
+    level: 15,
+    stats: partial,
+    acquiredModules: {},
+    missesSinceAdvanced: 0,
+    missesSinceElite: 0,
+  } as unknown as ModulePoolState;
+  const w = computeTierWeights(state);
+  for (const tier of ['common', 'refined', 'advanced', 'elite', 'mythic'] as const) {
+    assert.ok(Number.isFinite(w[tier]), `${tier} weight must be finite`);
+  }
+  const armorCard = MODULE_CARDS.find((c) => c.id === 'common_armor')!;
+  assert.ok(Number.isFinite(getCardIntraWeight(armorCard, state)));
 });
 
 test('Round7: max weapon slots start from base and stack with slot skill nodes', () => {

@@ -246,6 +246,10 @@ export function buildSkillTreeGraph(): BuiltSkillTreeGraph {
     if (n.y < minY) minY = n.y;
     if (n.y > maxY) maxY = n.y;
   }
+  // 防禦：空節點陣列（異常配置）時回退原點範圍，避免 bounds 落成 ±Infinity
+  if (nodes.length === 0) {
+    minX = maxX = minY = maxY = 0;
+  }
 
   const regionLabels: SpatialRegionLabel[] = [
     {

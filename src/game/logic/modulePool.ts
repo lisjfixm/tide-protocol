@@ -44,7 +44,7 @@ export interface ModulePoolState {
 
 /** 計算附錄 A 第一層各稀有度檔位調整後權重 */
 export function computeTierWeights(state: ModulePoolState): Record<ModuleRarity, number> {
-  const luckRatio = Math.min(STAT_CAPS.probeLuck, Math.max(0, state.stats.probeLuck)) / 100;
+  const luckRatio = Math.min(STAT_CAPS.probeLuck, Math.max(0, state.stats.probeLuck ?? 0)) / 100;
   const w: Record<ModuleRarity, number> = {
     common: BASE_TIER_WEIGHTS.common * (1 + luckRatio * LUCK_TIER_COEFFS.common),
     refined: BASE_TIER_WEIGHTS.refined * (1 + luckRatio * LUCK_TIER_COEFFS.refined),
@@ -55,7 +55,7 @@ export function computeTierWeights(state: ModulePoolState): Record<ModuleRarity,
       ? BASE_TIER_WEIGHTS.elite * (1 + luckRatio * LUCK_TIER_COEFFS.elite)
       : 0,
     // A.5.3 永續門檻：須同時滿足 15 級且偵測度 >= 60%
-    mythic: state.level >= 15 && state.stats.probeLuck >= 60
+    mythic: state.level >= 15 && (state.stats.probeLuck ?? 0) >= 60
       ? BASE_TIER_WEIGHTS.mythic * (1 + luckRatio * LUCK_TIER_COEFFS.mythic)
       : 0,
   };
@@ -86,11 +86,11 @@ export function getCardIntraWeight(card: ModuleCardDef, state: ModulePoolState):
   }
 
   // A.6 硬上限排除
-  if (card.key === 'armor' && state.stats.armor >= STAT_CAPS.armor) return 0;
-  if (card.key === 'thorns' && state.stats.thorns >= STAT_CAPS.thorns) return 0;
-  if (card.key === 'knockbackResist' && state.stats.knockbackResist >= STAT_CAPS.knockbackResist) return 0;
-  if (card.key === 'windSheer' && state.stats.evasion >= STAT_CAPS.evasion) return 0;
-  if (card.key === 'probeLuck' && state.stats.probeLuck >= STAT_CAPS.probeLuck) return 0;
+  if (card.key === 'armor' && (state.stats.armor ?? 0) >= STAT_CAPS.armor) return 0;
+  if (card.key === 'thorns' && (state.stats.thorns ?? 0) >= STAT_CAPS.thorns) return 0;
+  if (card.key === 'knockbackResist' && (state.stats.knockbackResist ?? 0) >= STAT_CAPS.knockbackResist) return 0;
+  if (card.key === 'windSheer' && (state.stats.evasion ?? 0) >= STAT_CAPS.evasion) return 0;
+  if (card.key === 'probeLuck' && (state.stats.probeLuck ?? 0) >= STAT_CAPS.probeLuck) return 0;
 
   // 基礎權重 1.0；A.4.2 制式核心三項權重 1.3
   let weight = 1.0;
