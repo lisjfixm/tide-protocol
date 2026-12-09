@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages 專案站子路徑由 VITE_BASE 注入（如 /tide-protocol/）；本地 dev 預設根路徑
+    base: process.env.VITE_BASE || '/',
     plugins: [
       react(),
       tailwindcss(),

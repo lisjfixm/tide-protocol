@@ -43,3 +43,5 @@ src/
 
 - 远端：https://github.com/lisjfixm/tide-protocol
 - 默认分支：`main`
+- 线上试玩（GitHub Pages）：https://lisjfixm.github.io/tide-protocol/
+- 部署：构建产物发布到 `gh-pages` 分支（Pages 源分支 `gh-pages` / 根目录）；`main` 保留源码与开发配置。
