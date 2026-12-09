@@ -7,6 +7,7 @@ import {
   type DifficultyId,
   type ElementPairKey,
   type ModuleCardDef,
+  type ChestTier,
 } from '../data/types';
 import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
@@ -1297,4 +1298,61 @@ test('Round11: probeLuck decay matches by card key; unknown acquired id does not
   };
   // 舊後綴比對會誤減為 0.7^2=0.49；按 card.key 匹配時未知卡不計入，權重維持基準 1.0
   assert.equal(getCardIntraWeight(commonLuck, state), 1.0);
+});
+
+test('Round12: load path falls back to a starter weapon when owned weapons are all filtered out', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { ghost_weapon: { level: 1, copies: 1 } },
+    equippedWeaponIds: ['ghost_weapon'],
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  const p = imported.profile!;
+  assert.ok(p.ownedWeapons['standard_blade']);
+  assert.deepEqual(p.equippedWeaponIds, ['standard_blade']);
+});
+
+test('Round12: preset sanitize whitelists armor ids and matches amulet/ring kind', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    ownedArmors: { ghost_chest: { level: 1, copies: 1 } },
+    ownedAccessories: {
+      rusted_ring: { level: 1, copies: 1 },
+      rusted_amulet: { level: 1, copies: 1 },
+    },
+    loadoutPresets: [
+      {
+        equippedArmor: { helmet: 'ghost_chest' },
+        equippedAmuletId: 'rusted_ring',
+        equippedRingId: 'rusted_amulet',
+      },
+    ],
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  const preset = imported.profile!.loadoutPresets[0]!;
+  assert.equal(preset.equippedArmor.helmet, undefined);
+  assert.equal(preset.equippedAmuletId, null);
+  assert.equal(preset.equippedRingId, null);
+});
+
+test('Round12: openSupplyChest guards unknown chest tier', () => {
+  const p0 = createInitialProfile();
+  const res = openSupplyChest(p0, 'bogus_tier' as ChestTier, false, () => 0.1);
+  assert.equal(res.ok, false);
+});
+
+test('Round12: non-object lifetimeStats input falls back to defaults without leaking keys', () => {
+  const raw = JSON.stringify({
+    credits: 50,
+    ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+    lifetimeStats: 'oops-not-an-object',
+  });
+  const imported = importProfileJson(raw);
+  assert.equal(imported.ok, true);
+  const p = imported.profile!;
+  assert.equal(typeof p.lifetimeStats.runs, 'number');
+  assert.equal(typeof p.lifetimeStats.totalKills, 'number');
 });

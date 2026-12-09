@@ -93,6 +93,7 @@ export function computePlayerStats(
     const def = ARMOR_MAP[eq.id];
     if (!def) continue;
     const row = def.levels[Math.max(0, Math.min(def.levels.length - 1, eq.level - 1))];
+    if (!row) continue;
     flatArmorHealth += row.maxHealth;
     if (row.armor) s.armor += row.armor;
     if (row.evasion) s.evasion += row.evasion;
@@ -103,6 +104,7 @@ export function computePlayerStats(
     const def = ACCESSORY_MAP[acc.id];
     if (!def) continue;
     const row = def.levels[Math.max(0, Math.min(def.levels.length - 1, acc.level - 1))];
+    if (!row) continue;
     equipDamagePct += row.damagePct;
     if (row.critChance) s.critChance += row.critChance;
     if (row.healthRegen) s.healthRegen += row.healthRegen;

@@ -237,16 +237,20 @@ function sanitizePreset(raw: unknown): LoadoutPreset | null {
   if (r.equippedArmor && typeof r.equippedArmor === 'object') {
     for (const slot of ARMOR_SLOTS) {
       const id = (r.equippedArmor as Record<string, unknown>)[slot];
-      if (typeof id === 'string') equippedArmor[slot] = id;
+      if (typeof id === 'string' && ARMOR_MAP[id]) equippedArmor[slot] = id;
     }
   }
+  const presetAmulet = typeof r.equippedAmuletId === 'string' ? r.equippedAmuletId : null;
+  const presetRing = typeof r.equippedRingId === 'string' ? r.equippedRingId : null;
   return {
     name: typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 24) : '方案',
     activeClassId: typeof r.activeClassId === 'string' ? r.activeClassId : 'scavenger',
     equippedWeaponIds,
     equippedArmor,
-    equippedAmuletId: typeof r.equippedAmuletId === 'string' ? r.equippedAmuletId : null,
-    equippedRingId: typeof r.equippedRingId === 'string' ? r.equippedRingId : null,
+    equippedAmuletId:
+      presetAmulet && ACCESSORY_MAP[presetAmulet]?.kind === 'amulet' ? presetAmulet : null,
+    equippedRingId:
+      presetRing && ACCESSORY_MAP[presetRing]?.kind === 'ring' ? presetRing : null,
   };
 }
 
@@ -306,7 +310,10 @@ function sanitizeRecentRuns(raw: unknown): RunHistoryEntry[] {
 
 function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
   const base = createInitialProfile();
-  const parsedStats = parsed.lifetimeStats ?? ({} as Partial<MetaProfile['lifetimeStats']>);
+  const parsedStats =
+    parsed.lifetimeStats && typeof parsed.lifetimeStats === 'object' && !Array.isArray(parsed.lifetimeStats)
+      ? (parsed.lifetimeStats as Partial<MetaProfile['lifetimeStats']>)
+      : ({} as Partial<MetaProfile['lifetimeStats']>);
   const safeDifficulty: DifficultyId =
     parsed.selectedDifficulty && parsed.selectedDifficulty in DIFFICULTIES
       ? parsed.selectedDifficulty
@@ -343,6 +350,11 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     ownedAccessories[parsed.equippedRingId]
       ? parsed.equippedRingId
       : null;
+  // 與匯入路徑對稱的空武器兜底：持槍全被白名單過濾時回填制式武器，避免空槽進入運行時
+  if (Object.keys(ownedWeapons).length === 0) {
+    ownedWeapons['standard_blade'] = { level: 1, copies: 1 };
+  }
+  const finalWeaponIds = equippedWeaponIds.length > 0 ? equippedWeaponIds : [Object.keys(ownedWeapons)[0]];
   return {
     ...base,
     selectedDifficulty: safeDifficulty,
@@ -351,7 +363,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     ownedWeapons,
     ownedArmors,
     ownedAccessories,
-    equippedWeaponIds,
+    equippedWeaponIds: finalWeaponIds,
     equippedArmor,
     equippedAmuletId,
     equippedRingId,
@@ -551,6 +563,7 @@ export function openSupplyChest(
   rng: () => number = Math.random,
 ): { ok: boolean; profile: MetaProfile; drop?: ChestDropResult; reason?: string } {
   const chestDef = SUPPLY_CHESTS[tier];
+  if (!chestDef) return { ok: false, profile, reason: '找不到補給箱' };
   let nextCredits = profile.credits;
   const nextChests = { ...profile.ownedChests };
 
