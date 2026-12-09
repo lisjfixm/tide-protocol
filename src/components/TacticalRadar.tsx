@@ -72,6 +72,7 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         className="block"
+        aria-hidden="true"
       >
         {/* 邊界警戒框 */}
         <rect

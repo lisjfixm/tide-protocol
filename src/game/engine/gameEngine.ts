@@ -1148,6 +1148,8 @@ export class TideGameEngine {
     this.dragPointerId = null;
     this.hitstopTimer = 0;
     this.trauma = 0;
+    // 離戰顯式收回戰鬥光環，避免標題相機掃到殘留可見態
+    if (this.statusAuraMesh) this.statusAuraMesh.visible = false;
     if (this.survivor) {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);

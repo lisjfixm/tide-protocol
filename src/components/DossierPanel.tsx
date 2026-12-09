@@ -643,6 +643,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
                     onClick={() => {
                       onResetProfile();
                       setConfirmReset(false);
+                      setImportText('');
                       setSaveMessage({ ok: true, text: '已重置為初始幸存者檔案。' });
                     }}
                     className="px-2 py-0.5 bg-red-600 hover:bg-red-500 text-white font-bold cursor-pointer"

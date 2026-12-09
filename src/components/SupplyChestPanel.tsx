@@ -278,7 +278,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
         }
         return;
       }
-      if ((e.key === ' ' || e.key === 'Enter') && !decrypting && ownedCount > 0) {
+      if ((e.key === ' ' || e.key === 'Enter') && !decrypting && ownedCount > 0 && !target?.closest('button, a, [role="button"]')) {
         e.preventDefault();
         triggerOpen(false);
       }

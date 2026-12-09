@@ -305,9 +305,9 @@ export const SupplyCrateSvg: React.FC<{
 
       {/* 上蓋（開啟時微微上浮並露出能量光縫） */}
       <g
+        className="chest-lid"
         style={{
           transform: opening ? 'translateY(-10px)' : 'translateY(0px)',
-          transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
         {/* 光縫 */}
