@@ -3836,6 +3836,11 @@ export class TideGameEngine {
       (this.statusAuraMesh.material as THREE.Material).dispose();
       this.statusAuraMesh = null;
     }
+    if (this.survivor) {
+      this.combatGroup.remove(this.survivor.root);
+      this.survivor.disposeUnique();
+      this.survivor = null;
+    }
     this.sound.dispose();
     if (this.regionScene) this.regionScene.dispose();
     this.particles.dispose();
