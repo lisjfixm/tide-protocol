@@ -2,7 +2,7 @@
  * 《潮蝕協議》專業戰術暫停／勝利／行動失敗結算報告彈窗（v0.2.0）
  * 呈現本局完整作戰數據、武器傷害占比分析、連殺與精英統計、已裝載模組清單與即時設定
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
 import { RARITY_COLOR, type ChestTier, type RunStatsSnapshot } from '../game/data/types';
@@ -46,6 +46,18 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   const isPause = snapshot.phase === 'paused';
   const isVictory = snapshot.phase === 'victory';
   const region = REGION_MAP[snapshot.regionId];
+
+  // Escape：暫停對應繼續行動，勝利／失敗結算返回整備主畫面
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Escape') return;
+      e.preventDefault();
+      if (isPause) onResume();
+      else onReturnTitle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isPause, onResume, onReturnTitle]);
   const diff = DIFFICULTIES[snapshot.difficulty] ?? DIFFICULTIES.normal;
   const isUrban = !(region?.palette.indoor ?? false);
 

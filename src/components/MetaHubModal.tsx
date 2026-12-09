@@ -118,7 +118,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
       >
         {/* 頂部戰術導覽與資產列 */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-800 bg-[#0a0e13]">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+          <div role="tablist" className="flex items-center gap-1.5 overflow-x-auto">
             <TabButton active={tab === 'regions'} onClick={() => setTab('regions')}>
               <IconMap className="w-4 h-4 shrink-0" />
               <span>區域與難度</span>
@@ -253,6 +253,8 @@ function TabButton({
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={active}
       onClick={onClick}
       className={`px-3.5 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0 border ${
         active

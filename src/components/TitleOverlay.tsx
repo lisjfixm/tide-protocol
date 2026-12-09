@@ -48,6 +48,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
     if (isMetaOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
+        const target = e.target as HTMLElement | null;
+        if (target && target.closest('button, a, [role="button"]')) return;
         e.preventDefault();
         onStart();
       }

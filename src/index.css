@@ -234,6 +234,10 @@
   animation: rarity-sheen 2.8s ease-in-out infinite;
 }
 
+.rarity-sheen-once {
+  animation: rarity-sheen 0.9s ease-out 1 both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-crate-decrypt,
   .animate-loot-reveal,
@@ -242,6 +246,7 @@
   .animate-hud-slide,
   .animate-low-hp,
   .rarity-sheen-bar,
+  .rarity-sheen-once,
   .overlay-fade,
   .panel-enter,
   .card-lift,

@@ -73,6 +73,11 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   const [ghostHp, setGhostHp] = useState(snapshot.hp);
   const [showStatsDrawer, setShowStatsDrawer] = useState(false);
 
+  // 離開 playing（暫停／結算／重開）後收回詳細抽屜，避免返回戰鬥時自動復開
+  useEffect(() => {
+    if (snapshot.phase !== 'playing') setShowStatsDrawer(false);
+  }, [snapshot.phase]);
+
   // 結構值延遲尾隨傷害幽靈條
   useEffect(() => {
     if (snapshot.hp >= ghostHp) {

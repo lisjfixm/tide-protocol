@@ -326,10 +326,9 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 <div
                   key={`sheen-${latestEntry.key}`}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 w-1/3"
+                  className="rarity-sheen-once pointer-events-none absolute inset-y-0 w-1/3"
                   style={{
                     background: `linear-gradient(90deg, transparent, ${RARITY_COLOR[latestEntry.drop.rarity]}33, transparent)`,
-                    animation: 'rarity-sheen 0.9s ease-out 1 both',
                   }}
                 />
               )}
