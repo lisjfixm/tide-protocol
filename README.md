@@ -1,47 +1,47 @@
-# 潮蚀协议 · Tide Erosion Protocol
+# 潮蝕協議 · Tide Erosion Protocol
 
-僵尸末世尸潮生存动作 RPG 实机原型（v1.8.4）。技术栈：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
+殭屍末世屍潮生存動作 RPG 實機原型（v1.8.4）。技術棧：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
 
-## 设计文档
+## 設計文件
 
-- GDD：[`docs/潮蚀协议_GDD.md`](docs/潮蚀协议_GDD.md)（玩法、数值、命名、区域、装备、怪物口径以 GDD 为准；标注〔待补〕的缺口保留待补，不臆造数字）。
+- GDD：[`docs/潮蚀协议_GDD.md`](docs/潮蚀协议_GDD.md)（玩法、數值、命名、區域、裝備、怪物口徑以 GDD 為準；標註〔待補〕的缺口保留待補，不臆造數字）。
 
-## 本地运行
+## 本機執行
 
 ```bash
 npm install
-npm run dev      # 端口 3000
+npm run dev      # 連接埠 3000
 ```
 
-校验命令：
+校驗指令：
 
 ```bash
-npm run lint    # tsc --noEmit
-npm test        # 规则测试（node:test + tsx）
-npm run build   # 生产构建
+npm run lint    # tsc --noEmit 型別檢查
+npm test        # 規則單元測試（node:test + tsx）
+npm run build   # 正式環境靜態建置
 ```
 
-## 目录结构
+## 目錄結構
 
-```
+```text
 src/
-  App.tsx                     # 顶层挂载与流程编排
-  components/                 # HUD、战术雷达、战区选择、模块抽取、技能树、补给箱、战术档案
+  App.tsx                     # 頂層掛載與流程編排
+  components/                 # HUD、戰術雷達、戰區選擇、模組抽取、技能樹、補給箱、戰術檔案
   game/
-    data/                     # 区域、武器、装备、模块、技能树、里程碑、每日合约、类型定义（口径对齐 GDD）
-    engine/                   # 渲染器、场景搭建、模型、纹理、粒子池、输入、音频、主引擎
-    logic/                    # 物理、空间网格、抽池、掉落、元进度与存档、属性、配装诊断、技能树布局、规则测试
+    data/                     # 區域、武器、裝備、模組、技能樹、里程碑、每日合約、型別定義（口徑對齊 GDD）
+    engine/                   # 渲染器、場景搭建、模型、紋理、粒子池、輸入、音訊、主引擎
+    logic/                    # 物理、空間網格、抽池、掉落、元進度與存檔、屬性、配裝診斷、技能樹佈局、規則測試
 ```
 
-## 开发口径
+## 開發口徑
 
-- 玩法、数值、命名、区域、装备、怪物口径以随附 GDD 为准；GDD 标注〔待补〕的缺口保留待补，不臆造数字。
-- 保留现有 3D 渲染底座逻辑，在其上扩展；每阶段结束保持 `lint` 0 错、测试通过、`build` 成功。
-- 提交到 `main`，提交信息说明本阶段完成的模块。
+- 玩法、數值、命名、區域、裝備、怪物口徑以隨附 GDD 為準；GDD 標註〔待補〕的缺口保留待補，不臆造數字。
+- 保留既有 3D 渲染底座邏輯並在其上擴充；每階段結束維持 `lint` 零錯誤、測試全數通過、`build` 成功。
+- 提交至 `main`，提交訊息清楚標明本階段完成的模組。
 
-## 仓库
+## 倉庫與線上試玩
 
-- 远端：https://github.com/lisjfixm/tide-protocol
-- 默认分支：`main`
-- 线上试玩（GitHub Pages）：https://lisjfixm.github.io/tide-protocol/
-- 部署：构建产物发布到 `gh-pages` 分支（Pages 源分支 `gh-pages` / 根目录）；`main` 保留源码与开发配置。
+- 遠端倉庫：<https://github.com/lisjfixm/tide-protocol>
+- 預設分支：`main`
+- 線上試玩（GitHub Pages）：<https://lisjfixm.github.io/tide-protocol/>
+- 部署方式：建置產物發布至 `gh-pages` 分支（Pages 來源分支 `gh-pages` / 根目錄）；`main` 保留原始碼與開發配置。
