@@ -51,6 +51,7 @@ interface MetaHubModalProps {
   onClaimAllMilestones: () => void;
   onClaimDailyContract: (contractId: string) => void;
   onUpdatePrefs: (patch: { screenShakeScale?: number; colorblindMode?: boolean; floatingJoystick?: boolean }) => void;
+  onToggleModulePool?: (cardId: string) => void;
   onImportProfile: (rawJson: string) => { ok: boolean; reason?: string };
   onResetProfile: () => void;
 }
@@ -82,6 +83,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onClaimAllMilestones,
   onClaimDailyContract,
   onUpdatePrefs,
+  onToggleModulePool,
   onImportProfile,
   onResetProfile,
 }) => {
@@ -234,6 +236,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
               onClaimAllMilestones={onClaimAllMilestones}
               onClaimDailyContract={onClaimDailyContract}
               onUpdatePrefs={onUpdatePrefs}
+              onToggleModulePool={onToggleModulePool}
               onImportProfile={onImportProfile}
               onResetProfile={onResetProfile}
             />

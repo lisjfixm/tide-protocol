@@ -13,6 +13,7 @@ import { ModuleSelectModal } from './components/ModuleSelectModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleOverlay, type MetaTab } from './components/TitleOverlay';
 import { getActiveChallenges, toggleChallengeId } from './game/data/challenges';
+import { toggleDisabledModuleId } from './game/logic/modulePool';
 import { CLASS_MAP } from './game/data/equipment';
 import type { ArmorSlot, ChestTier, DifficultyId, RunStatsSnapshot } from './game/data/types';
 import { TideGameEngine } from './game/engine/gameEngine';
@@ -439,6 +440,16 @@ export default function App() {
     [commitProfile],
   );
 
+  const handleToggleModulePool = useCallback(
+    (cardId: string) => {
+      commitProfile((prev) => {
+        const res = toggleDisabledModuleId(prev.disabledModuleIds, cardId);
+        return res.ok ? { ...prev, disabledModuleIds: res.ids } : prev;
+      });
+    },
+    [commitProfile],
+  );
+
   const handleDismissFieldTips = useCallback(() => {
     commitProfile((prev) => ({ ...prev, seenFieldTips: true }));
   }, [commitProfile]);
@@ -501,6 +512,7 @@ export default function App() {
           onClaimAllMilestones={handleClaimAllMilestones}
           onClaimDailyContract={handleClaimDailyContract}
           onUpdatePrefs={handleUpdatePrefs}
+          onToggleModulePool={handleToggleModulePool}
           onImportProfile={handleImportProfile}
           onResetProfile={handleResetProfile}
         />

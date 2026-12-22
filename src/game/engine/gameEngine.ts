@@ -1116,6 +1116,8 @@ export class TideGameEngine {
     this.rerollsLeft = 1;
     this.banishesLeft = 1;
     this.banishedCardIds.clear();
+    // GDD 11.8.2：載入玩家永久排除的升級卡池（與本局放逐共用 disabledCardIds）
+    for (const id of this.profile.disabledModuleIds ?? []) this.banishedCardIds.add(id);
     this.hitEdgeSide = null;
     this.hitEdgeTimer = 0;
     this.hazardWarning = null;

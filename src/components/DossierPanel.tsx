@@ -13,6 +13,7 @@ import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP, REGIONS } from '../game/data/regions';
 import { WEAPON_MAP } from '../game/data/weapons';
 import { MODULE_CARDS } from '../game/data/modules';
+import { getModulePoolStatus } from '../game/logic/modulePool';
 import { RARITY_COLOR, RARITY_LABEL, type MilestoneCategory, type ModuleRarity } from '../game/data/types';
 import { exportProfileJson, type MetaProfile } from '../game/logic/metaStore';
 import { IconCredit, IconDownload, IconTrophy, IconUpload } from './Icons';
@@ -26,6 +27,7 @@ interface DossierPanelProps {
   onClaimAllMilestones: () => void;
   onClaimDailyContract: (contractId: string) => void;
   onUpdatePrefs: (patch: { screenShakeScale?: number; colorblindMode?: boolean; floatingJoystick?: boolean }) => void;
+  onToggleModulePool?: (cardId: string) => void;
   onImportProfile: (rawJson: string) => { ok: boolean; reason?: string };
   onResetProfile: () => void;
 }
@@ -79,6 +81,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   onClaimAllMilestones,
   onClaimDailyContract,
   onUpdatePrefs,
+  onToggleModulePool,
   onImportProfile,
   onResetProfile,
 }) => {
@@ -107,6 +110,14 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   const filteredModules = useMemo(
     () => MODULE_CARDS.filter((c) => moduleRarityFilter === 'all' || c.rarity === moduleRarityFilter),
     [moduleRarityFilter],
+  );
+  const disabledModuleSet = useMemo(
+    () => new Set(profile.disabledModuleIds ?? []),
+    [profile.disabledModuleIds],
+  );
+  const modulePoolStatus = useMemo(
+    () => getModulePoolStatus(profile.disabledModuleIds),
+    [profile.disabledModuleIds],
   );
   const streak = profile.dailyStreak ?? { days: 0, bestDays: 0, lastDate: '' };
   const nextStreakTier = getNextStreakTier(streak.days);
@@ -494,9 +505,20 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
                 ))}
               </div>
             </div>
-            <p className="text-[11px] text-slate-400 mb-2.5">
+            <p className="text-[11px] text-slate-400 mb-1.5">
               每次升級三選一從以上卡池抽取；標記〔待補〕者依 GDD 保留原值，不臆造效果數值。
             </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-mono text-slate-400 mb-2.5">
+              <span className="text-slate-300 font-sans">永久卡池過濾（GDD 11.8.2）：</span>
+              {moduleRarityOrder.map((r) => {
+                const st = modulePoolStatus[r];
+                return (
+                  <span key={r} className={st.available <= st.min ? 'text-amber-300' : ''}>
+                    {RARITY_LABEL[r]} {st.available}/{st.total}（最低 {st.min}）
+                  </span>
+                );
+              })}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
               {filteredModules.map((card) => (
                 <div
@@ -525,6 +547,28 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
                     <span>{card.valueLabel}</span>
                     <span>{card.stackable ? '可疊加' : '單一生效'}</span>
                   </div>
+                  {onToggleModulePool && (() => {
+                    const isDisabled = disabledModuleSet.has(card.id);
+                    const st = modulePoolStatus[card.rarity];
+                    const atMin = !isDisabled && st.available <= st.min;
+                    return (
+                      <button
+                        type="button"
+                        disabled={atMin}
+                        onClick={() => onToggleModulePool(card.id)}
+                        className={`mt-1 self-start px-2 py-0.5 text-[10px] border transition-colors ${
+                          isDisabled
+                            ? 'bg-red-950/60 border-red-700/70 text-red-300 hover:bg-red-900/60 cursor-pointer'
+                            : atMin
+                              ? 'bg-slate-900 border-slate-800 text-slate-600 cursor-not-allowed'
+                              : 'bg-[#141c26] border-slate-700 text-slate-300 hover:border-slate-500 cursor-pointer'
+                        }`}
+                        title={atMin ? '已達此稀有度最低卡池，無法再排除' : undefined}
+                      >
+                        {isDisabled ? '已排除 · 點擊恢復' : atMin ? '已達最低池' : '永久排除'}
+                      </button>
+                    );
+                  })()}
                 </div>
               ))}
             </div>

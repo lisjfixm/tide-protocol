@@ -9,7 +9,6 @@ import {
   type ModuleCardDef,
   type ChestTier,
 } from '../data/types';
-import { MODULE_CARDS } from '../data/modules';
 import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
 import { BASE_TIER_WEIGHTS, computeTierWeights, getCardIntraWeight, rollModuleChoices, type ModulePoolState } from './modulePool';
 import { computeRunRewards, rollSupplyChest } from './chestLoot';
@@ -43,6 +42,13 @@ import { evaluateMilestones, MILESTONES, MILESTONE_MAP } from '../data/milestone
 import { evaluateLoadout } from './loadoutAdvisor';
 import { SpatialHashGrid } from './spatialGrid';
 import { generateDailyContracts, getNextStreakTier, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
+import {
+  getModulePoolStatus,
+  MODULE_POOL_MIN,
+  sanitizeDisabledModuleIds,
+  toggleDisabledModuleId,
+} from './modulePool';
+import { MODULE_CARDS } from '../data/modules';
 import {
   applyChallengeRewardMultiplier,
   CHALLENGE_MAP,
@@ -1673,4 +1679,58 @@ test('Round17: seenFieldTips defaults false for legacy saves and persists when t
   );
   assert.equal(seen.ok, true);
   assert.equal(seen.profile!.seenFieldTips, true);
+});
+
+
+test('Round17: module pool filter respects GDD 11.8.2 minimums per rarity', () => {
+  assert.deepEqual(MODULE_POOL_MIN, { common: 8, refined: 15, advanced: 12, elite: 10, mythic: 10 });
+  const status = getModulePoolStatus([]);
+  assert.equal(status.common.total, 11);
+  assert.equal(status.refined.total, 29);
+  assert.equal(status.advanced.total, 26);
+  assert.equal(status.elite.total, 24);
+  assert.equal(status.mythic.total, 21);
+  assert.equal(status.common.available, 11);
+
+  const commonIds = MODULE_CARDS.filter((c) => c.rarity === 'common').map((c) => c.id);
+  let ids: string[] = [];
+  // 制式最低 8：11 張最多排除 3 張
+  for (let i = 0; i < 3; i++) {
+    const res = toggleDisabledModuleId(ids, commonIds[i]);
+    assert.equal(res.ok, true);
+    ids = res.ids;
+  }
+  assert.equal(ids.length, 3);
+  const blocked = toggleDisabledModuleId(ids, commonIds[3]);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.ids.length, 3);
+  // 恢復一張後可再排除另一張
+  const restored = toggleDisabledModuleId(ids, commonIds[0]);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.ids.length, 2);
+  const again = toggleDisabledModuleId(restored.ids, commonIds[3]);
+  assert.equal(again.ok, true);
+  assert.equal(again.ids.length, 3);
+  // 制式已滿不影響其他稀有度
+  const refinedToggle = toggleDisabledModuleId(again.ids, MODULE_CARDS.find((c) => c.rarity === 'refined')!.id);
+  assert.equal(refinedToggle.ok, true);
+
+  // 正規化：未知 id 過濾、超過上限者截斷
+  const clean = sanitizeDisabledModuleIds(['bogus', ...commonIds, commonIds[0]]);
+  assert.equal(clean.length, 3);
+  assert.ok(clean.every((id) => commonIds.includes(id)));
+});
+
+test('Round17: profile sanitize keeps module pool exclusions within limits', () => {
+  const commonIds = MODULE_CARDS.filter((c) => c.rarity === 'common').map((c) => c.id);
+  const imported = importProfileJson(
+    JSON.stringify({
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      disabledModuleIds: [...commonIds, 'not_real_module'],
+    }),
+  );
+  assert.equal(imported.ok, true);
+  assert.equal(imported.profile!.disabledModuleIds.length, 3);
+  assert.ok(imported.profile!.disabledModuleIds.every((id) => commonIds.includes(id)));
 });

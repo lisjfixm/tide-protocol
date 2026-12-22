@@ -188,3 +188,81 @@ export function rollModuleChoices(
     nextMissesSinceElite: hasElitePlus ? 0 : state.missesSinceElite + 1,
   };
 }
+
+// ==================== GDD 11.8.2 持久化升級卡池過濾 ====================
+/** 各稀有度最低可抽卡池（GDD 11.8.2 表列），低於此值不得再排除 */
+export const MODULE_POOL_MIN: Record<ModuleRarity, number> = {
+  common: 8,
+  refined: 15,
+  advanced: 12,
+  elite: 10,
+  mythic: 10,
+};
+
+const MODULE_ID_SET = new Set(MODULE_CARDS.map((c) => c.id));
+const MODULE_BY_RARITY: Record<ModuleRarity, ModuleCardDef[]> = {
+  common: MODULE_CARDS.filter((c) => c.rarity === 'common'),
+  refined: MODULE_CARDS.filter((c) => c.rarity === 'refined'),
+  advanced: MODULE_CARDS.filter((c) => c.rarity === 'advanced'),
+  elite: MODULE_CARDS.filter((c) => c.rarity === 'elite'),
+  mythic: MODULE_CARDS.filter((c) => c.rarity === 'mythic'),
+};
+
+/** 正規化排除清單：僅保留目錄內 id、去重，且每稀有度排除數不超過 (總數 − 最低池) */
+export function sanitizeDisabledModuleIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const disabledByRarity: Record<ModuleRarity, number> = {
+    common: 0,
+    refined: 0,
+    advanced: 0,
+    elite: 0,
+    mythic: 0,
+  };
+  for (const id of raw) {
+    if (typeof id !== 'string' || !MODULE_ID_SET.has(id) || seen.has(id)) continue;
+    const card = MODULE_CARDS.find((c) => c.id === id);
+    if (!card) continue;
+    const maxDisabled = Math.max(0, MODULE_BY_RARITY[card.rarity].length - MODULE_POOL_MIN[card.rarity]);
+    if (disabledByRarity[card.rarity] >= maxDisabled) continue;
+    seen.add(id);
+    disabledByRarity[card.rarity] += 1;
+    out.push(id);
+  }
+  return out;
+}
+
+export function getModulePoolStatus(disabledIds: readonly string[] | undefined): Record<
+  ModuleRarity,
+  { total: number; disabled: number; available: number; min: number }
+> {
+  const clean = sanitizeDisabledModuleIds(disabledIds);
+  const disabledSet = new Set(clean);
+  const out = {} as Record<ModuleRarity, { total: number; disabled: number; available: number; min: number }>;
+  for (const rarity of ['common', 'refined', 'advanced', 'elite', 'mythic'] as ModuleRarity[]) {
+    const total = MODULE_BY_RARITY[rarity].length;
+    const disabled = MODULE_BY_RARITY[rarity].filter((c) => disabledSet.has(c.id)).length;
+    out[rarity] = { total, disabled, available: total - disabled, min: MODULE_POOL_MIN[rarity] };
+  }
+  return out;
+}
+
+/** 切換單張卡牌的永久排除狀態；已達該稀有度最低池時拒絕再排除 */
+export function toggleDisabledModuleId(
+  disabledIds: readonly string[] | undefined,
+  cardId: string,
+): { ok: boolean; ids: string[] } {
+  const clean = sanitizeDisabledModuleIds(disabledIds);
+  if (!MODULE_ID_SET.has(cardId)) return { ok: false, ids: clean };
+  if (clean.includes(cardId)) {
+    return { ok: true, ids: clean.filter((id) => id !== cardId) };
+  }
+  const card = MODULE_CARDS.find((c) => c.id === cardId);
+  if (!card) return { ok: false, ids: clean };
+  const status = getModulePoolStatus(clean)[card.rarity];
+  if (status.available <= status.min) {
+    return { ok: false, ids: clean };
+  }
+  return { ok: true, ids: [...clean, cardId] };
+}

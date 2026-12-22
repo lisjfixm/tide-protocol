@@ -12,6 +12,7 @@ import { SKILL_NODE_MAP } from '../data/skillTree';
 import { ARMOR_SLOTS, BASE_PLAYER_STATS, type ArmorSlot, type ChestTier, type DifficultyId, type WeaponMasteryEntry, type WeaponTelemetryItem } from '../data/types';
 import { WEAPON_MAP } from '../data/weapons';
 import { rollSupplyChest, type ChestDropResult } from './chestLoot';
+import { sanitizeDisabledModuleIds } from './modulePool';
 import type { EquippedLoadout } from './stats';
 
 export interface RunHistoryEntry {
@@ -48,6 +49,8 @@ export interface MetaProfile {
   selectedDifficulty: DifficultyId;
   /** GDD 11.5 挑戰修飾符：出戰前於戰區部署頁勾選（區域綁定項目僅在對應區域生效） */
   activeChallengeIds: string[];
+  /** GDD 11.8.2 持久化升級卡池過濾：永久排除的模組卡 id（每稀有度保留最低池） */
+  disabledModuleIds: string[];
   unlockedSkillIds: string[];
   /** 已持有武器：id -> { level: 1..11, copies } */
   ownedWeapons: Record<string, { level: number; copies: number }>;
@@ -117,6 +120,7 @@ export function createInitialProfile(): MetaProfile {
     selectedRegionId: 'outskirts_line',
     selectedDifficulty: 'normal',
     activeChallengeIds: [],
+    disabledModuleIds: [],
     unlockedSkillIds: [],
     ownedWeapons: {
       standard_blade: { level: 1, copies: 1 },
@@ -410,6 +414,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     selectedDifficulty: safeDifficulty,
     selectedRegionId: safeRegionId,
     activeChallengeIds: sanitizeIdList(parsed.activeChallengeIds, CHALLENGE_MAP),
+    disabledModuleIds: sanitizeDisabledModuleIds(parsed.disabledModuleIds),
     credits: Number.isFinite(Number(parsed.credits)) ? Math.max(0, Math.floor(Number(parsed.credits))) : base.credits,
     ownedWeapons,
     ownedArmors,
