@@ -12,6 +12,7 @@ import { MobileControls } from './components/MobileControls';
 import { ModuleSelectModal } from './components/ModuleSelectModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleOverlay, type MetaTab } from './components/TitleOverlay';
+import { getActiveChallenges, toggleChallengeId } from './game/data/challenges';
 import { CLASS_MAP } from './game/data/equipment';
 import type { ArmorSlot, ChestTier, DifficultyId, RunStatsSnapshot } from './game/data/types';
 import { TideGameEngine } from './game/engine/gameEngine';
@@ -231,6 +232,21 @@ export default function App() {
         ...prev,
         selectedRegionId: regionId,
         selectedDifficulty: difficulty,
+        activeChallengeIds: getActiveChallenges(prev.activeChallengeIds, regionId).map((c) => c.id),
+      }));
+    },
+    [commitProfile],
+  );
+
+  const handleToggleChallenge = useCallback(
+    (challengeId: string) => {
+      commitProfile((prev) => ({
+        ...prev,
+        activeChallengeIds: toggleChallengeId(
+          prev.activeChallengeIds,
+          challengeId,
+          prev.selectedRegionId,
+        ),
       }));
     },
     [commitProfile],
@@ -462,6 +478,7 @@ export default function App() {
           onClose={() => setMetaTab(null)}
           onDeploy={handleStart}
           onSelectRegion={handleSelectRegion}
+          onToggleChallenge={handleToggleChallenge}
           onToggleWeapon={handleToggleWeapon}
           onUpgradeWeapon={handleUpgradeWeapon}
           onEquipArmor={handleEquipArmor}

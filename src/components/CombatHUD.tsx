@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { CLASS_MAP } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
+import { CHALLENGE_MAP } from '../game/data/challenges';
 import { ELEMENT_LABEL, RARITY_COLOR, type RunStatsSnapshot } from '../game/data/types';
 import type { EnemyArchetype } from '../game/engine/models';
 import { WEAPON_MAP } from '../game/data/weapons';
@@ -315,6 +316,25 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
             {mm}:{ss}
           </span>
         </div>
+
+        {(snapshot.activeChallengeIds?.length ?? 0) > 0 && (
+          <div
+            data-testid="hud-challenge-badge"
+            className="bg-[#160f08]/90 border border-amber-600/70 px-2.5 py-1 text-[10px] sm:text-[11px] font-mono text-amber-200 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-full"
+          >
+            <span className="text-amber-400 font-bold">挑戰修飾符</span>
+            {snapshot.activeChallengeIds.map((id, i) => {
+              const def = CHALLENGE_MAP[id];
+              if (!def) return null;
+              return (
+                <span key={id}>
+                  {i > 0 ? ' + ' : ' '}
+                  {def.name} ×{def.multiplier}
+                </span>
+              );
+            })}
+          </div>
+        )}
 
         {/* 區域首領血條（含狂暴階段與多體聚合標記） */}
         {snapshot.bossActive && (

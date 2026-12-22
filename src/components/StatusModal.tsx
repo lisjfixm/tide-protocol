@@ -256,6 +256,12 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                 含局內拾取 +{snapshot.runCredits} CR
               </span>
             </div>
+            {snapshot.rewardSummary.challengeMultiplier !== undefined &&
+              Math.abs(snapshot.rewardSummary.challengeMultiplier - 1) > 1e-6 && (
+                <div className="text-[11px] font-mono text-amber-300/90">
+                  挑戰修飾符總掉落倍率 ×{snapshot.rewardSummary.challengeMultiplier.toFixed(2)} 已計入上方結算
+                </div>
+              )}
             <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono tabular-nums">
               <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold text-base">
                 <IconCredit className="w-4 h-4" />

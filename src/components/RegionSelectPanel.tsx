@@ -4,6 +4,7 @@
  * 右側：戰區地形簡報圖（純 inline SVG 戰術俯視藍圖）、邊界威脅與環境詳情、難度倍率矩陣、首領情報與一鍵部署
  */
 import React from 'react';
+import { CHALLENGES, getActiveChallenges, getAvailableChallenges } from '../game/data/challenges';
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGIONS } from '../game/data/regions';
 import type { ChestTier, DifficultyId, RegionDef } from '../game/data/types';
@@ -13,6 +14,7 @@ import { CornerBrackets } from './TacticalGlyphs';
 interface RegionSelectPanelProps {
   profile: MetaProfile;
   onSelectRegion: (regionId: string, difficulty: DifficultyId) => void;
+  onToggleChallenge: (challengeId: string) => void;
   onDeploy: () => void;
   onGoToTree: () => void;
 }
@@ -180,6 +182,7 @@ function TacticalSectorBlueprint({ region }: { region: RegionDef }) {
 export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
   profile,
   onSelectRegion,
+  onToggleChallenge,
   onDeploy,
   onGoToTree,
 }) => {
@@ -188,6 +191,12 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
   const diff = DIFFICULTIES[profile.selectedDifficulty] ?? DIFFICULTIES.normal;
   const sandboxUnlocked = profile.unlockedSkillIds.includes('sys_sandbox');
 
+  const availableChallenges = getAvailableChallenges(selectedRegion.id);
+  const activeChallengeIds = getActiveChallenges(profile.activeChallengeIds, selectedRegion.id).map((c) => c.id);
+  const challengeMultiplier = activeChallengeIds.reduce((acc, id) => {
+    const def = CHALLENGES.find((c) => c.id === id);
+    return def ? acc * def.multiplier : acc;
+  }, 1);
   const projectedCredits = Math.round(selectedRegion.baseCredits * diff.multiplier);
   const projectedChests = Object.entries(selectedRegion.baseChests).map(([tier, qty]) => ({
     tier: tier as ChestTier,
@@ -421,6 +430,56 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
           </div>
         </div>
 
+        {/* GDD 11.5 挑戰修飾符（本原型已完整實作效果者） */}
+        <div className="flex flex-col gap-2" data-testid="challenge-modifiers">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-300 tracking-wider">
+              挑戰修飾符（可自選疊加）
+            </span>
+            <span className="text-[11px] font-mono text-slate-400">
+              總掉落倍率{' '}
+              <b className={challengeMultiplier > 1 ? 'text-amber-300' : challengeMultiplier < 1 ? 'text-sky-300' : 'text-slate-300'}>
+                ×{challengeMultiplier.toFixed(2)}
+              </b>
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {availableChallenges.map((c) => {
+              const active = activeChallengeIds.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`challenge-${c.id}`}
+                  onClick={() => onToggleChallenge(c.id)}
+                  className={`text-left p-2.5 border cursor-pointer transition-colors ${
+                    active
+                      ? c.negative
+                        ? 'bg-sky-950/60 border-sky-500/70'
+                        : 'bg-amber-950/50 border-amber-500/70'
+                      : 'bg-[#0c1118] border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-100">
+                      {c.name}
+                      <span className="font-mono text-[10px] text-slate-500 ml-1.5">{c.codeName}</span>
+                    </span>
+                    <span className={`font-mono text-[11px] font-bold shrink-0 ${c.negative ? 'text-sky-300' : 'text-amber-300'}`}>
+                      ×{c.multiplier}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{c.description}</p>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-slate-500 leading-relaxed">
+            僅列出已完整實作的 GDD 11.5 修飾符；未收錄項（第一人稱、追獵者、半副身手、無限氧氣）待後續版本實作，不臆造效果。
+          </p>
+        </div>
+
         {/* 難度威脅係數與預期結算收益 + 立即部署 CTA */}
         <div className="mt-auto pt-3.5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
@@ -434,7 +493,10 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums">
               <span className="text-amber-300 font-bold">
-                通關預估 +{projectedCredits.toLocaleString()} CR
+                通關預估 +{Math.round(projectedCredits * challengeMultiplier).toLocaleString()} CR
+                {Math.abs(challengeMultiplier - 1) > 1e-6 && (
+                  <span className="text-slate-400 font-normal">（含挑戰倍率）</span>
+                )}
               </span>
               <span className="text-slate-600">·</span>
               <span className="text-slate-200">

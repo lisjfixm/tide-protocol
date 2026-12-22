@@ -2,6 +2,7 @@
  * 《潮蝕協議》幸存者元進度儲存層（v0.2.0）
  * 涵蓋信用點、強化樹、武器庫、護甲／飾品升級（GDD 10.1–10.3）、補給箱、職業、96 項里程碑領獎與存檔匯出入
  */
+import { CHALLENGE_MAP } from '../data/challenges';
 import { generateDailyContracts, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
 import { ACCESSORY_MAP, ARMOR_MAP, CHEST_ORDER, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
@@ -45,6 +46,8 @@ export interface MetaProfile {
   credits: number;
   selectedRegionId: string;
   selectedDifficulty: DifficultyId;
+  /** GDD 11.5 挑戰修飾符：出戰前於戰區部署頁勾選（區域綁定項目僅在對應區域生效） */
+  activeChallengeIds: string[];
   unlockedSkillIds: string[];
   /** 已持有武器：id -> { level: 1..11, copies } */
   ownedWeapons: Record<string, { level: number; copies: number }>;
@@ -111,6 +114,7 @@ export function createInitialProfile(): MetaProfile {
     credits: STARTING_CREDITS,
     selectedRegionId: 'outskirts_line',
     selectedDifficulty: 'normal',
+    activeChallengeIds: [],
     unlockedSkillIds: [],
     ownedWeapons: {
       standard_blade: { level: 1, copies: 1 },
@@ -402,6 +406,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     ...base,
     selectedDifficulty: safeDifficulty,
     selectedRegionId: safeRegionId,
+    activeChallengeIds: sanitizeIdList(parsed.activeChallengeIds, CHALLENGE_MAP),
     credits: Number.isFinite(Number(parsed.credits)) ? Math.max(0, Math.floor(Number(parsed.credits))) : base.credits,
     ownedWeapons,
     ownedArmors,

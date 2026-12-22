@@ -538,6 +538,8 @@ export interface RunStatsSnapshot {
   fieldTerminal: FieldTerminalState | null;
   perf: PerfTelemetry | null;
   activeWeaponIds: string[];
+  /** GDD 11.5 本局生效中的挑戰修飾符 id 清單 */
+  activeChallengeIds: string[];
   weaponCooldownProgress: Record<string, number>;
   weaponTelemetry: WeaponTelemetryItem[];
   combatPopups: CombatPopupItem[];
@@ -550,6 +552,8 @@ export interface RunStatsSnapshot {
     creditsEarned: number;
     chestsEarned: Partial<Record<ChestTier, number>>;
     victory: boolean;
+    /** 挑戰修飾符總掉落倍率（無挑戰時為 1 或省略） */
+    challengeMultiplier?: number;
   };
 }
 

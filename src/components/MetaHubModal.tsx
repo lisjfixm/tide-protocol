@@ -32,6 +32,7 @@ interface MetaHubModalProps {
   onClose: () => void;
   onDeploy: () => void;
   onSelectRegion: (regionId: string, difficulty: DifficultyId) => void;
+  onToggleChallenge: (challengeId: string) => void;
   onToggleWeapon: (weaponId: string) => void;
   onUpgradeWeapon: (weaponId: string) => void;
   onEquipArmor: (slot: ArmorSlot, armorId: string) => void;
@@ -62,6 +63,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onClose,
   onDeploy,
   onSelectRegion,
+  onToggleChallenge,
   onToggleWeapon,
   onUpgradeWeapon,
   onEquipArmor,
@@ -184,6 +186,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
             <RegionSelectPanel
               profile={profile}
               onSelectRegion={onSelectRegion}
+              onToggleChallenge={onToggleChallenge}
               onDeploy={onDeploy}
               onGoToTree={() => setTab('tree')}
             />

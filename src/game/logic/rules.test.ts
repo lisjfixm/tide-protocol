@@ -44,6 +44,15 @@ import { evaluateLoadout } from './loadoutAdvisor';
 import { SpatialHashGrid } from './spatialGrid';
 import { generateDailyContracts, getNextStreakTier, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
 import {
+  applyChallengeRewardMultiplier,
+  CHALLENGE_MAP,
+  computeChallengeMultiplier,
+  getActiveChallenges,
+  getAvailableChallenges,
+  hasChallengeEffect,
+  toggleChallengeId,
+} from '../data/challenges';
+import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
   resolveCircleObstacles,
@@ -1576,4 +1585,75 @@ test('Round17: streak helper handles tiers, same-day replay and consecutive date
   const notAll = advanceDailyStreak(first, '2026-12-21', false);
   assert.equal(notAll.days, 1);
   assert.equal(notAll.lastDate, '2026-12-20');
+});
+
+
+test('Round17: challenge availability binds negative modifier to its region', () => {
+  const other = getAvailableChallenges('outskirts_line').map((c) => c.id);
+  assert.equal(other.includes('disable_rocks'), false);
+  assert.equal(other.includes('dizzy_swarm'), true);
+  const geothermal = getAvailableChallenges('geothermal_shaft').map((c) => c.id);
+  assert.equal(geothermal.includes('disable_rocks'), true);
+});
+
+test('Round17: challenge multiplier stacks positive modifiers and ignores out-of-region entries', () => {
+  assert.equal(computeChallengeMultiplier([], 'outskirts_line'), 1);
+  const m = computeChallengeMultiplier(['dizzy_swarm', 'made_of_glass'], 'outskirts_line');
+  assert.ok(Math.abs(m - 1.1 * 1.4) < 1e-9);
+  // 禁用落石僅地熱深井生效
+  const other = computeChallengeMultiplier(['disable_rocks'], 'outskirts_line');
+  assert.equal(other, 1);
+  const geo = computeChallengeMultiplier(['disable_rocks'], 'geothermal_shaft');
+  assert.ok(Math.abs(geo - 0.5) < 1e-9);
+  // 未知 id / 重複 id 防禦
+  const dedup = getActiveChallenges(['dizzy_swarm', 'dizzy_swarm', 'bogus'], 'outskirts_line');
+  assert.equal(dedup.length, 1);
+  assert.equal(hasChallengeEffect(['barebones'], 'outskirts_line', 'barebones'), true);
+  assert.equal(hasChallengeEffect(['barebones'], 'outskirts_line', 'reverse_controls'), false);
+});
+
+test('Round17: toggleChallengeId only accepts region-available ids and drops cross-region residue', () => {
+  const a = toggleChallengeId([], 'double_trouble', 'outskirts_line');
+  assert.deepEqual(a, ['double_trouble']);
+  const b = toggleChallengeId(['double_trouble', 'disable_rocks'], 'double_trouble', 'outskirts_line');
+  assert.deepEqual(b, []);
+  // 非本地圖可選項目不能被憑空加入
+  const c = toggleChallengeId([], 'disable_rocks', 'outskirts_line');
+  assert.deepEqual(c, []);
+  const d = toggleChallengeId([], 'disable_rocks', 'geothermal_shaft');
+  assert.deepEqual(d, ['disable_rocks']);
+});
+
+test('Round17: challenge reward multiplier scales credits and probabilistic chest rounding', () => {
+  const base = { creditsEarned: 100, chestsEarned: { common: 1, refined: 2 } };
+  const one = applyChallengeRewardMultiplier(base, 1);
+  assert.deepEqual(one, base);
+  const upLow = applyChallengeRewardMultiplier(base, 1.35, () => 0.99);
+  assert.equal(upLow.creditsEarned, 135);
+  assert.equal(upLow.chestsEarned.common, 1);
+  assert.equal(upLow.chestsEarned.refined, 2);
+  const upHigh = applyChallengeRewardMultiplier(base, 1.35, () => 0.01);
+  assert.equal(upHigh.chestsEarned.common, 2);
+  assert.equal(upHigh.chestsEarned.refined, 3);
+  // 負向 0.5：1 箱按 50% 機率保留 1
+  const downHigh = applyChallengeRewardMultiplier(base, 0.5, () => 0.01);
+  assert.equal(downHigh.creditsEarned, 50);
+  assert.equal(downHigh.chestsEarned.common, 1);
+  assert.equal(downHigh.chestsEarned.refined, 1);
+  const downLow = applyChallengeRewardMultiplier(base, 0.5, () => 0.99);
+  assert.equal(downLow.chestsEarned.common, undefined);
+  assert.equal(downLow.chestsEarned.refined, 1);
+});
+
+test('Round17: profile sanitize keeps only known active challenge ids', () => {
+  const imported = importProfileJson(
+    JSON.stringify({
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      activeChallengeIds: ['dizzy_swarm', 'bogus', 'dizzy_swarm', 123],
+    }),
+  );
+  assert.equal(imported.ok, true);
+  assert.deepEqual(imported.profile!.activeChallengeIds, ['dizzy_swarm']);
+  assert.ok(Boolean(CHALLENGE_MAP.dizzy_swarm));
 });

@@ -4,6 +4,13 @@
  */
 import * as THREE from 'three';
 import { ARMOR_MAP, CLASS_MAP } from '../data/equipment';
+import {
+  applyChallengeRewardMultiplier,
+  computeChallengeMultiplier,
+  getActiveChallenges,
+  hasChallengeEffect,
+  type ChallengeEffect,
+} from '../data/challenges';
 import { MODULE_MAP } from '../data/modules';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import {
@@ -282,6 +289,8 @@ export class TideGameEngine {
   private damageTaken = 0;
   private lastFinalizeElapsedSec = 0;
   private lastFinalizeWave = 0;
+  /** 本局生效中的挑戰修飾符（依當前區域過濾；模擬場不套用） */
+  private activeChallengeIds: string[] = [];
   private runCredits = 0;
   private backupCoreUsed = false;
   private defeatBeatTimer = 0;
@@ -731,6 +740,8 @@ export class TideGameEngine {
     this.envEventCooldown = 28 + Math.random() * 8;
 
     const hz = this.currentRegion.hazardType;
+    // 負向挑戰修飾符「禁用落石」：地熱深井的環境災害不再觸發（GDD 11.5.2）
+    if (hz === 'lava_crack' && this.hasChallenge('disable_rocks')) return;
     const hw = this.regionScene?.halfWidth ?? 20;
     const hd = this.regionScene?.halfDepth ?? 20;
     const obstacles = this.regionScene?.obstacles ?? [];
@@ -1035,6 +1046,9 @@ export class TideGameEngine {
     if (this.currentRegion.id !== this.profile.selectedRegionId) {
       this.loadRegion(this.profile.selectedRegionId);
     }
+    this.activeChallengeIds = sandbox
+      ? []
+      : getActiveChallenges(this.profile.activeChallengeIds, this.currentRegion.id).map((c) => c.id);
     this.clearCombatEntities();
     this.rigPool.disposeAll();
 
@@ -1352,12 +1366,31 @@ export class TideGameEngine {
     this.emitSnapshot();
   }
 
+  private hasChallenge(effect: ChallengeEffect): boolean {
+    return hasChallengeEffect(this.activeChallengeIds, this.currentRegion.id, effect);
+  }
+
+  /** 本局實際可用武器欄：單手作戰只取出戰欄首位 */
+  private getActiveWeaponIds(): string[] {
+    const ids = this.profile.equippedWeaponIds ?? [];
+    return this.hasChallenge('single_weapon') ? ids.slice(0, 1) : ids;
+  }
+
   private recomputeStats(resetHp: boolean) {
+    const loadout = profileToLoadout(this.profile);
+    if (this.hasChallenge('barebones')) {
+      loadout.armor = {};
+      loadout.amulet = undefined;
+      loadout.ring = undefined;
+    }
     this.stats = computePlayerStats(
       this.profile.unlockedSkillIds,
-      profileToLoadout(this.profile),
+      loadout,
       this.acquiredModules,
     );
+    if (this.hasChallenge('made_of_glass')) {
+      this.stats.maxHealth = 1;
+    }
     this.maxHp = this.stats.maxHealth;
     if (resetHp) {
       this.hp = this.maxHp;
@@ -1382,9 +1415,9 @@ export class TideGameEngine {
     this.bossSpawnedThisWave = false;
     // GDD 2.2.2 節奏：1-4 尸潮較平緩，5+ 顯著增加，8+ 側重精英與首領壓力
     const baseCount =
-      waveNum <= 4
+      (waveNum <= 4
         ? 5 + waveNum * 2
-        : 12 + (waveNum - 4) * 4;
+        : 12 + (waveNum - 4) * 4) * (this.hasChallenge('double_trouble') ? 2 : 1);
     // 開局立即於安全半徑外（10.5m–13m）生成先遣 3 隻感染者（經掩體防穿模安全校正）
     const vanguard = Math.min(3, baseCount);
     const obstacles = this.regionScene?.obstacles ?? [];
@@ -1725,7 +1758,11 @@ export class TideGameEngine {
   }
 
   private updatePlayer(dt: number) {
-    const rawAxis = this.input.getMoveAxis();
+    const rawMove = this.input.getMoveAxis();
+    // 挑戰修飾符「暈眩尸潮」：移動輸入反向（GDD 11.5.1）
+    const rawAxis = this.hasChallenge('reverse_controls')
+      ? { x: -rawMove.x, z: -rawMove.z }
+      : rawMove;
     // 依當前旋轉後的軌道相機偏航角轉換為世界移動方向
     const axis = computeCameraRelativeMove(rawAxis.x, rawAxis.z, this.cameraYaw);
 
@@ -1920,7 +1957,7 @@ export class TideGameEngine {
       this.invulnTimer = Math.max(this.invulnTimer, 0.35);
       this.particles.burst(this.px, 0.9, this.pz, 14, 0x38bdf8, 6, 0.18, 0.35, 3);
     } else if (cls.id === 'wanderer_gunner') {
-      for (const wid of this.profile.equippedWeaponIds) {
+      for (const wid of this.getActiveWeaponIds()) {
         this.weaponCooldowns[wid] = 0;
       }
       this.particles.burst(this.px, 1.1, this.pz, 16, 0xfbbf24, 7, 0.18, 0.38, 4);
@@ -1946,9 +1983,8 @@ export class TideGameEngine {
 
   // ==================== 自動攻擊武器系統（GDD 1.1.1.4 & 第 5 章） ====================
   private updateWeapons(dt: number) {
-    const equipped = this.profile.equippedWeaponIds.length
-      ? this.profile.equippedWeaponIds
-      : ['standard_blade'];
+    const activeWeaponIds = this.getActiveWeaponIds();
+    const equipped = activeWeaponIds.length ? activeWeaponIds : ['standard_blade'];
     const speedFactor = Math.max(0.25, this.stats.attackSpeedPct / 100);
     const sizeScale = Math.max(0.6, this.stats.payloadSize / 2);
 
@@ -2407,17 +2443,20 @@ export class TideGameEngine {
     rig.root.position.set(pos.x, 0, pos.z);
     this.combatGroup.add(rig.root);
 
+    const doubleTrouble = this.hasChallenge('double_trouble') ? 2 : 1;
     const baseHp =
       archetype === 'brute' ? 32 : archetype === 'spitter' ? 14 : archetype === 'charger' ? 15 : 12;
-    const hp = Math.round(baseHp * regionScale * waveScale * diff.enemyHpMult * (isElite ? 2.2 : 1));
+    const hp = Math.round(baseHp * regionScale * waveScale * diff.enemyHpMult * (isElite ? 2.2 : 1) * doubleTrouble);
     const speed =
       (archetype === 'charger' ? 5.6 : archetype === 'brute' ? 3.2 : archetype === 'spitter' ? 3.8 : 4.4) *
-      (isElite ? (eliteAffix === 'swift' ? 1.32 : 1.08) : 1);
+      (isElite ? (eliteAffix === 'swift' ? 1.32 : 1.08) : 1) *
+      doubleTrouble;
     const dmg = Math.round(
       (archetype === 'brute' ? 11 : archetype === 'charger' ? 8 : 6) *
         diff.enemyDmgMult *
         (1 + this.wave * 0.05) *
-        (isElite ? 1.35 : 1),
+        (isElite ? 1.35 : 1) *
+        doubleTrouble,
     );
 
     this.enemies.push({
@@ -2906,9 +2945,9 @@ export class TideGameEngine {
         x: e.x,
         y: 1.2,
         z: e.z,
-        vx: (dx / len) * 12,
+        vx: (dx / len) * 12 * (this.hasChallenge('double_trouble') ? 2 : 1),
         vy: 0,
-        vz: (dz / len) * 12,
+        vz: (dz / len) * 12 * (this.hasChallenge('double_trouble') ? 2 : 1),
         radius: 0.55,
         damage: e.damage,
         knockback: 18,
@@ -3024,15 +3063,16 @@ export class TideGameEngine {
     mesh.position.set(boss.x, heightY, boss.z);
     mesh.scale.setScalar(radius * 2.1);
     this.combatGroup.add(mesh);
+    const speedMul = this.hasChallenge('double_trouble') ? 2 : 1;
     this.projectiles.push({
       mesh,
       fromEnemy: true,
       x: boss.x,
       y: heightY,
       z: boss.z,
-      vx: Math.cos(angle) * speed,
+      vx: Math.cos(angle) * speed * speedMul,
       vy: 0,
-      vz: Math.sin(angle) * speed,
+      vz: Math.sin(angle) * speed * speedMul,
       radius,
       damage,
       knockback: 22,
@@ -3054,7 +3094,7 @@ export class TideGameEngine {
     const hit = computeHitDamage({
       baseDamage: baseDmg,
       weaponElement: def?.element ?? 'steel',
-      equippedWeaponIds: this.profile.equippedWeaponIds,
+      equippedWeaponIds: this.getActiveWeaponIds(),
       stats: this.stats,
       isBoss: e.archetype === 'boss',
     });
@@ -3672,7 +3712,7 @@ export class TideGameEngine {
           difficulty: this.profile.selectedDifficulty,
           isEndless: this.isEndless,
           countsAsRun: false,
-          weaponTelemetry: this.profile.equippedWeaponIds.map((weaponId) => ({
+          weaponTelemetry: this.getActiveWeaponIds().map((weaponId) => ({
             weaponId,
             damage: 0,
             kills: 0,
@@ -3692,10 +3732,19 @@ export class TideGameEngine {
       victory,
     });
     const totalCR = rewards.creditsEarned + this.runCredits;
+    // GDD 11.5 挑戰修飾符總掉落倍率（模擬場不計）
+    const challengeMultiplier = this.isSandbox
+      ? 1
+      : computeChallengeMultiplier(this.profile.activeChallengeIds, this.currentRegion.id);
+    const scaledRewards = applyChallengeRewardMultiplier(
+      { creditsEarned: totalCR, chestsEarned: rewards.chestsEarned },
+      challengeMultiplier,
+    );
     this.rewardSummary = {
-      creditsEarned: totalCR,
-      chestsEarned: rewards.chestsEarned,
+      creditsEarned: scaledRewards.creditsEarned,
+      chestsEarned: scaledRewards.chestsEarned,
       victory,
+      challengeMultiplier,
     };
 
     this.phase = victory ? 'victory' : 'gameover';
@@ -3711,8 +3760,8 @@ export class TideGameEngine {
       : Math.max(0, this.wave - 1 - this.lastFinalizeWave);
     this.lastFinalizeWave += endWavesCleared;
     this.onRunComplete({
-      creditsEarned: totalCR,
-      chestsEarned: rewards.chestsEarned,
+      creditsEarned: scaledRewards.creditsEarned,
+      chestsEarned: scaledRewards.chestsEarned,
       victory,
       kills: this.kills,
       elitesKilled: this.elitesKilled,
@@ -3727,7 +3776,7 @@ export class TideGameEngine {
       regionId: this.currentRegion.id,
       difficulty: this.profile.selectedDifficulty,
       isEndless: this.isEndless,
-      weaponTelemetry: this.profile.equippedWeaponIds.map((weaponId) => ({
+      weaponTelemetry: this.getActiveWeaponIds().map((weaponId) => ({
         weaponId,
         damage: Math.round(this.weaponDamageMap[weaponId] ?? 0),
         kills: this.weaponKillsMap[weaponId] ?? 0,
@@ -3800,14 +3849,16 @@ export class TideGameEngine {
         };
       });
 
+    const activeWeaponIds = this.getActiveWeaponIds();
+    const activeChallengeIds = [...this.activeChallengeIds];
     const weaponCooldownProgress: Record<string, number> = {};
-    for (const wid of this.profile.equippedWeaponIds) {
+    for (const wid of activeWeaponIds) {
       const maxCd = this.weaponMaxCooldowns[wid] ?? 0;
       const curCd = Math.max(0, this.weaponCooldowns[wid] ?? 0);
       weaponCooldownProgress[wid] = maxCd > 0 ? Math.max(0, Math.min(1, 1 - curCd / maxCd)) : 1;
     }
 
-    const weaponTelemetry: WeaponTelemetryItem[] = this.profile.equippedWeaponIds
+    const weaponTelemetry: WeaponTelemetryItem[] = activeWeaponIds
       .map((weaponId) => ({
         weaponId,
         damage: Math.round(this.weaponDamageMap[weaponId] ?? 0),
@@ -3899,7 +3950,8 @@ export class TideGameEngine {
             pickups: this.pickups.length,
           }
         : null,
-      activeWeaponIds: this.profile.equippedWeaponIds,
+      activeWeaponIds,
+      activeChallengeIds,
       weaponCooldownProgress,
       weaponTelemetry,
       combatPopups: this.combatPopups.map((p) => ({ ...p })),
