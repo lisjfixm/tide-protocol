@@ -1657,3 +1657,20 @@ test('Round17: profile sanitize keeps only known active challenge ids', () => {
   assert.deepEqual(imported.profile!.activeChallengeIds, ['dizzy_swarm']);
   assert.ok(Boolean(CHALLENGE_MAP.dizzy_swarm));
 });
+
+test('Round17: seenFieldTips defaults false for legacy saves and persists when true', () => {
+  const legacy = importProfileJson(
+    JSON.stringify({ credits: 100, ownedWeapons: { standard_blade: { level: 1, copies: 1 } } }),
+  );
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.profile!.seenFieldTips, false);
+  const seen = importProfileJson(
+    JSON.stringify({
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      seenFieldTips: true,
+    }),
+  );
+  assert.equal(seen.ok, true);
+  assert.equal(seen.profile!.seenFieldTips, true);
+});

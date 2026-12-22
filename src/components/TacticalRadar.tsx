@@ -28,10 +28,12 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
   const dirY = Math.cos(radar.pYaw) * 9;
   const coneRadius = 22;
   const coneHalfAngle = Math.PI / 6;
-  const coneL_X = px + Math.sin(radar.pYaw - coneHalfAngle) * coneRadius;
-  const coneL_Y = py + Math.cos(radar.pYaw - coneHalfAngle) * coneRadius;
-  const coneR_X = px + Math.sin(radar.pYaw + coneHalfAngle) * coneRadius;
-  const coneR_Y = py + Math.cos(radar.pYaw + coneHalfAngle) * coneRadius;
+  // 掃描扇區對齊軌道相機偏航（螢幕可見方向）；箭頭仍表示角色面向
+  const coneYaw = radar.cameraYaw;
+  const coneL_X = px + Math.sin(coneYaw - coneHalfAngle) * coneRadius;
+  const coneL_Y = py + Math.cos(coneYaw - coneHalfAngle) * coneRadius;
+  const coneR_X = px + Math.sin(coneYaw + coneHalfAngle) * coneRadius;
+  const coneR_Y = py + Math.cos(coneYaw + coneHalfAngle) * coneRadius;
 
   let enemyCount = 0;
   let hasBoss = false;

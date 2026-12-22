@@ -114,6 +114,20 @@ export const ELEMENT_LABEL: Record<ElementType, string> = {
   toxin: '毒',
 };
 
+/** 武器元素命中粒子色盤（純視覺回饋，沿用既有色系） */
+export const ELEMENT_PARTICLE_COLOR: Record<ElementType, number> = {
+  heat: 0xf97316,
+  wind: 0xa7f3d0,
+  cryo: 0x7dd3fc,
+  aqua: 0x38bdf8,
+  geo: 0xd6a96a,
+  terra: 0x84cc16,
+  arc: 0xfde047,
+  steel: 0xe2e8f0,
+  null: 0xa855f7,
+  toxin: 0xa3e635,
+};
+
 /** GDD 2.1.1.1 進場基礎面板與聚合屬性 */
 export interface PlayerStats {
   maxHealth: number;          // 結構值（基礎 50）

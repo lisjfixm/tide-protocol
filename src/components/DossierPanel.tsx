@@ -12,7 +12,8 @@ import { generateDailyContracts, getNextStreakTier, getTodayDateKey } from '../g
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP, REGIONS } from '../game/data/regions';
 import { WEAPON_MAP } from '../game/data/weapons';
-import type { MilestoneCategory } from '../game/data/types';
+import { MODULE_CARDS } from '../game/data/modules';
+import { RARITY_COLOR, RARITY_LABEL, type MilestoneCategory, type ModuleRarity } from '../game/data/types';
 import { exportProfileJson, type MetaProfile } from '../game/logic/metaStore';
 import { IconCredit, IconDownload, IconTrophy, IconUpload } from './Icons';
 
@@ -101,6 +102,12 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   const [importText, setImportText] = useState('');
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [moduleRarityFilter, setModuleRarityFilter] = useState<ModuleRarity | 'all'>('all');
+  const moduleRarityOrder: ModuleRarity[] = ['common', 'refined', 'advanced', 'elite', 'mythic'];
+  const filteredModules = useMemo(
+    () => MODULE_CARDS.filter((c) => moduleRarityFilter === 'all' || c.rarity === moduleRarityFilter),
+    [moduleRarityFilter],
+  );
   const streak = profile.dailyStreak ?? { days: 0, bestDays: 0, lastDate: '' };
   const nextStreakTier = getNextStreakTier(streak.days);
   const playTimeMin = Math.floor((profile.lifetimeStats.playTimeSec ?? 0) / 60);
@@ -468,6 +475,58 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </section>
+
+          <section data-testid="module-codex">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-sm font-bold text-slate-100">
+                局內改造模組圖鑑（{MODULE_CARDS.length} 張）
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <FilterChip active={moduleRarityFilter === 'all'} onClick={() => setModuleRarityFilter('all')}>
+                  全部 ({MODULE_CARDS.length})
+                </FilterChip>
+                {moduleRarityOrder.map((r) => (
+                  <FilterChip key={r} active={moduleRarityFilter === r} onClick={() => setModuleRarityFilter(r)}>
+                    {RARITY_LABEL[r]} ({MODULE_CARDS.filter((c) => c.rarity === r).length})
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-400 mb-2.5">
+              每次升級三選一從以上卡池抽取；標記〔待補〕者依 GDD 保留原值，不臆造效果數值。
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+              {filteredModules.map((card) => (
+                <div
+                  key={card.id}
+                  className="bg-[#10151d] border border-slate-800 p-2.5 relative flex flex-col gap-1"
+                >
+                  <div
+                    className="absolute top-0 left-0 right-0 h-[2px]"
+                    style={{ backgroundColor: RARITY_COLOR[card.rarity] }}
+                  />
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-100">
+                      {card.name}
+                      <span className="font-mono text-[10px] text-slate-500 ml-1.5">{card.codeName}</span>
+                    </span>
+                    <span
+                      className="font-mono text-[10px] font-bold shrink-0"
+                      style={{ color: RARITY_COLOR[card.rarity] }}
+                    >
+                      {RARITY_LABEL[card.rarity]}
+                      {card.pending ? ' · 待補' : ''}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">{card.description}</p>
+                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                    <span>{card.valueLabel}</span>
+                    <span>{card.stackable ? '可疊加' : '單一生效'}</span>
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         </div>

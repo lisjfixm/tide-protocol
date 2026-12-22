@@ -439,6 +439,10 @@ export default function App() {
     [commitProfile],
   );
 
+  const handleDismissFieldTips = useCallback(() => {
+    commitProfile((prev) => ({ ...prev, seenFieldTips: true }));
+  }, [commitProfile]);
+
   const handleResetProfile = useCallback(() => {
     const fresh = resetProfile();
     commitProfile(() => fresh);
@@ -516,6 +520,8 @@ export default function App() {
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
           onToggleRadar={handleToggleRadar}
+          showFieldTips={profile.seenFieldTips === false}
+          onDismissFieldTips={handleDismissFieldTips}
           onTogglePause={() => engineRef.current?.togglePause()}
           onRestart={handleStart}
           onSandboxSpawn={(arch, elite) => engineRef.current?.sandboxSpawnUnit(arch, elite)}

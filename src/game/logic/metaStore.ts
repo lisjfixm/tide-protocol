@@ -83,6 +83,8 @@ export interface MetaProfile {
   showDamageNumbers: boolean;
   /** 是否顯示左下／右下角純向量戰術雷達 */
   showRadar: boolean;
+  /** 首次局內操作提示是否已關閉（一次性新手引導旗標） */
+  seenFieldTips: boolean;
   lifetimeStats: {
     runs: number;
     victories: number;
@@ -162,6 +164,7 @@ export function createInitialProfile(): MetaProfile {
     highDetailVista: true,
     showDamageNumbers: true,
     showRadar: true,
+    seenFieldTips: false,
     lifetimeStats: {
       runs: 0,
       victories: 0,
@@ -452,6 +455,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     clearedRegions: sanitizeIdList(parsed.clearedRegions, REGION_MAP),
     showDamageNumbers: Boolean(parsed.showDamageNumbers ?? base.showDamageNumbers),
     showRadar: Boolean(parsed.showRadar ?? base.showRadar),
+    seenFieldTips: Boolean(parsed.seenFieldTips),
     ownedChests: {
       ...base.ownedChests,
       ...Object.fromEntries(

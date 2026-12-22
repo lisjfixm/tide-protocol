@@ -31,6 +31,8 @@ interface CombatHUDProps {
   onToggleVistaDetail: () => void;
   onToggleTouchControls: () => void;
   onToggleRadar: () => void;
+  showFieldTips?: boolean;
+  onDismissFieldTips?: () => void;
   onTogglePause: () => void;
   onRestart: () => void;
   onSandboxSpawn?: (archetype: EnemyArchetype, elite?: boolean) => void;
@@ -59,6 +61,8 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   onToggleVistaDetail: _onToggleVistaDetail,
   onToggleTouchControls: _onToggleTouchControls,
   onToggleRadar,
+  showFieldTips,
+  onDismissFieldTips,
   onTogglePause,
   onRestart: _onRestart,
   onSandboxSpawn,
@@ -371,6 +375,34 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           </div>
         )}
 
+        {showFieldTips &&
+          snapshot.phase === 'playing' &&
+          !snapshot.isSandbox &&
+          snapshot.wave === 1 && (
+            <div
+              data-testid="field-tips-banner"
+              className="pointer-events-auto flex flex-wrap items-center justify-center gap-x-2 gap-y-1 bg-[#0c141d]/94 border border-cyan-600/70 px-3 py-1.5 text-[11px] text-slate-200 shadow-lg max-w-[92vw]"
+            >
+              <span className="font-bold text-cyan-300">首次作戰提示</span>
+              <span>WASD／左搖桿移動</span>
+              <span className="text-slate-600">·</span>
+              <span>Shift／Q 職業技能</span>
+              <span className="text-slate-600">·</span>
+              <span>滑鼠或右側拖曳旋轉視角</span>
+              <span className="text-slate-600">·</span>
+              <span>P 暫停</span>
+              <span className="text-slate-600">·</span>
+              <span>武器自動攻擊</span>
+              <button
+                type="button"
+                onClick={onDismissFieldTips}
+                className="ml-1 px-2 py-0.5 bg-cyan-700 hover:bg-cyan-600 text-slate-950 font-bold text-[10px] cursor-pointer"
+              >
+                知道了
+              </button>
+            </div>
+          )}
+
         {snapshot.waveBanner && !snapshot.hazardWarning && (
           <div className="animate-hud-slide bg-[#12171e]/92 border border-amber-500/65 px-3.5 py-1 text-xs font-semibold text-amber-300 tracking-wide">
             {snapshot.waveBanner}
@@ -384,6 +416,11 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
             className="pointer-events-auto px-3 py-1 bg-[#14202c]/95 hover:bg-[#1c3044] border border-amber-400/80 text-amber-300 text-[11px] font-semibold cursor-pointer transition-colors"
           >
             [G] 提前召喚第 {snapshot.wave + 1} 尸潮（+{8 + snapshot.wave * 2} CR）
+            {snapshot.waveRestCountdown > 0 && (
+              <span className="ml-1 font-mono tabular-nums text-slate-400">
+                · {snapshot.waveRestCountdown.toFixed(1)}s
+              </span>
+            )}
           </button>
         )}
 

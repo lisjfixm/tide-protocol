@@ -14,6 +14,7 @@ import {
 import { MODULE_MAP } from '../data/modules';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import {
+  ELEMENT_PARTICLE_COLOR,
   ELITE_AFFIX_LABEL,
   type CombatPopupItem,
   type DifficultyId,
@@ -2605,6 +2606,8 @@ export class TideGameEngine {
         e.rig.bodyPivot.rotation.z = progress * 0.24 * (e.deathDirX >= 0 ? 1 : -1);
         e.rig.bodyPivot.scale.setScalar(Math.max(0.01, 1 - progress * 0.7));
         if (e.deathTimer <= 0) {
+          // 倒地收尾一發低量塵埃，強化消散讀感（複用粒子池）
+          this.particles.burst(e.x, 0.3, e.z, 4, 0x78716c, 2.2, 0.16, 0.3, 4);
           this.combatGroup.remove(e.rig.root);
           this.rigPool.release(e.rig);
           this.disposeTelegraphRing(e.telegraphRing);
@@ -3170,7 +3173,11 @@ export class TideGameEngine {
     }
 
     this.sound.playHit(hit.isCrit);
-    this.particles.burst(e.x, 1.05, e.z, hit.isCrit ? 10 : 5, hit.isCrit ? 0xfbbf24 : 0xe2e8f0, 4.5, 0.14, 0.28, 9);
+    // 命中粒子依武器元素著色，暴擊仍以金色強調
+    const hitColor = hit.isCrit
+      ? 0xfbbf24
+      : ELEMENT_PARTICLE_COLOR[def?.element ?? 'steel'] ?? 0xe2e8f0;
+    this.particles.burst(e.x, 1.05, e.z, hit.isCrit ? 10 : 5, hitColor, 4.5, 0.14, 0.28, 9);
 
     if (e.hp <= 0) {
       this.weaponKillsMap[weaponId] = (this.weaponKillsMap[weaponId] ?? 0) + 1;
@@ -3403,8 +3410,8 @@ export class TideGameEngine {
       p.mesh.position.set(p.x, p.y, p.z);
       if (p.boomerang) p.mesh.rotation.y += dt * 16;
 
-      // 彈道拖尾：低機率逐幀拖 1 粒殘影（複用粒子池，不新建幾何／材質）
-      if (Math.random() < dt * 20) {
+      // 彈道拖尾：低機率逐幀拖 1 粒殘影（複用粒子池，不新建幾何／材質；低詳細級別減量）
+      if (Math.random() < dt * (this.profile.highDetailVista ? 20 : 8)) {
         this.particles.burst(
           p.x,
           p.y,

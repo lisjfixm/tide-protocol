@@ -267,7 +267,8 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         return;
       }
-      if (e.key >= '1' && e.key <= '5') {
+      // 解碼 260ms 期間鎖定階層切換，避免階層標題與待揭示條目錯位
+      if (e.key >= '1' && e.key <= '5' && !decrypting) {
         const idx = Number(e.key) - 1;
         const tier = CHEST_ORDER[idx];
         if (tier) {
@@ -580,12 +581,16 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                 key={tier}
                 type="button"
                 aria-pressed={active}
+                disabled={decrypting}
                 onClick={() => {
+                  if (decrypting) return;
                   setSelectedTier(tier);
                   setLatestEntry(null);
                   setFeedbackMsg(null);
                 }}
-                className={`card-lift relative p-3 border text-left flex flex-col items-center gap-2 cursor-pointer transition-colors ${
+                className={`card-lift relative p-3 border text-left flex flex-col items-center gap-2 transition-colors ${
+                  decrypting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   active
                     ? 'bg-[#17212e] border-amber-400'
                     : 'bg-[#111720] border-slate-800 hover:border-slate-600'

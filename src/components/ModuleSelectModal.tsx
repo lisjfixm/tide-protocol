@@ -296,6 +296,8 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                 onKeyDown={(e) => {
                   if ((e.key === 'Enter' || e.key === ' ') && inputReady) {
                     e.preventDefault();
+                    // 阻止冒泡至視窗層避免同一次 Enter 觸發兩次選擇
+                    e.stopPropagation();
                     onSelect(card.id);
                   }
                 }}
@@ -421,6 +423,10 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
               </div>
             );
           })}
+        </div>
+
+        <div className="px-5 sm:px-6 pt-2 text-[11px] text-slate-400 font-sans">
+          選取一張模組後立即於本局生效，其餘兩張本次不再出現；按 ←／→ 切換預覽、Enter 直接裝載。
         </div>
 
         {/* 底部即時「裝載前 → 裝載後」數值變化預覽列 */}
