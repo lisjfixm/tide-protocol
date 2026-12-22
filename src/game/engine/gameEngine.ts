@@ -1828,14 +1828,20 @@ export class TideGameEngine {
 
     if (this.survivor) {
       this.breathClock += dt;
-      const idle = this.grounded && speed <= 0.4;
+      const moving = this.grounded && speed > 0.4;
+      const idle = !moving;
+      const phase = this.walkDist * 2.4;
       const breath = idle ? Math.sin(this.breathClock * 2.2) * 0.03 : 0;
+      // 行走隨步伐垂直彈跳；站立回到呼吸起伏
+      const strideBob = moving ? Math.abs(Math.sin(phase)) * 0.055 : 0;
       this.survivor.root.position.set(this.px, 0, this.pz);
-      this.survivor.bodyPivot.position.y = this.py + breath;
+      this.survivor.bodyPivot.position.y = this.py + breath + strideBob;
       this.survivor.bodyPivot.rotation.y = this.pYaw;
+      // 步行輕微左右傾斜，站立歸正
+      this.survivor.bodyPivot.rotation.z = moving ? Math.sin(phase) * 0.035 : 0;
       this.survivor.bodyPivot.scale.set(this.pScaleX, this.pScaleY, this.pScaleX);
 
-      const swing = this.grounded && speed > 0.4 ? Math.sin(this.walkDist * 2.4) * 0.55 : 0;
+      const swing = moving ? Math.sin(phase) * 0.55 : 0;
       const idleArm = idle ? Math.sin(this.breathClock * 2.2) * 0.04 : 0;
       this.survivor.leftLeg.rotation.x = swing;
       this.survivor.rightLeg.rotation.x = -swing;
@@ -2744,8 +2750,10 @@ export class TideGameEngine {
 
       e.rig.leftLeg.rotation.x = stride * strideAmp;
       e.rig.rightLeg.rotation.x = -stride * strideAmp;
-      e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * armSwing;
-      e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * armSwing;
+      // 駐留時雙臂隨呼吸輕微擺動，避免僵硬定格
+      const idleArm = moving ? 0 : Math.sin(e.gaitPhase * 0.5) * 0.06;
+      e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * armSwing + idleArm;
+      e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * armSwing - idleArm;
 
       // 起身縮放僅在過渡期接管；完成後交回受擊擠壓邏輯，避免覆寫 squash
       if (e.spawnTimer < 1) {
