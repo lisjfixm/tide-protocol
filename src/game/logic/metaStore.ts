@@ -2,7 +2,7 @@
  * 《潮蝕協議》幸存者元進度儲存層（v0.2.0）
  * 涵蓋信用點、強化樹、武器庫、護甲／飾品升級（GDD 10.1–10.3）、補給箱、職業、96 項里程碑領獎與存檔匯出入
  */
-import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
+import { generateDailyContracts, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
 import { ACCESSORY_MAP, ARMOR_MAP, CHEST_ORDER, CLASS_MAP, SUPPLY_CHESTS } from '../data/equipment';
 import { evaluateMilestones, MILESTONE_MAP } from '../data/milestones';
 import type { DailyContractMetric } from '../data/dailyContracts';
@@ -34,6 +34,13 @@ export interface LoadoutPreset {
   equippedRingId: string | null;
 }
 
+export interface DailyStreakState {
+  days: number;
+  bestDays: number;
+  /** 最後一次計入連簽的日期鍵（YYYY-MM-DD） */
+  lastDate: string;
+}
+
 export interface MetaProfile {
   credits: number;
   selectedRegionId: string;
@@ -61,6 +68,8 @@ export interface MetaProfile {
     progress: Record<string, number>;
     claimedIds: string[];
   };
+  /** GDD 11.7.1 連續簽到：當日 3 項合約全部領取計 +1 Day（各階段獎勵仍待 GDD） */
+  dailyStreak: DailyStreakState;
   screenShakeScale: number;
   colorblindMode: boolean;
   floatingJoystick: boolean;
@@ -82,6 +91,11 @@ export interface MetaProfile {
     chestsOpened: number;
     maxKillStreak: number;
     totalDamageDealt: number;
+    /** GDD 11.10.4 終身統計補齊：遊玩時長（秒）／總承傷／總死亡／總尸潮 */
+    playTimeSec: number;
+    totalDamageTaken: number;
+    deaths: number;
+    totalWaves: number;
     clearedNightmareRegions: string[];
   };
 }
@@ -132,6 +146,11 @@ export function createInitialProfile(): MetaProfile {
       progress: {},
       claimedIds: [],
     },
+    dailyStreak: {
+      days: 0,
+      bestDays: 0,
+      lastDate: '',
+    },
     screenShakeScale: 1,
     colorblindMode: false,
     floatingJoystick: false,
@@ -150,6 +169,10 @@ export function createInitialProfile(): MetaProfile {
       chestsOpened: 0,
       maxKillStreak: 0,
       totalDamageDealt: 0,
+      playTimeSec: 0,
+      totalDamageTaken: 0,
+      deaths: 0,
+      totalWaves: 0,
       clearedNightmareRegions: [],
     },
   };
@@ -216,12 +239,16 @@ function sanitizeIdList(raw: unknown, knownMap: Record<string, unknown>): string
   return out;
 }
 
-function sanitizeEquippedArmor(raw: unknown): Partial<Record<ArmorSlot, string>> {
+function sanitizeEquippedArmor(
+  raw: unknown,
+  ownedArmors: Record<string, unknown>,
+): Partial<Record<ArmorSlot, string>> {
   const out: Partial<Record<ArmorSlot, string>> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const slot of ARMOR_SLOTS) {
     const id = (raw as Record<string, unknown>)[slot];
-    if (typeof id === 'string' && ARMOR_MAP[id]) out[slot] = id;
+    // 與護符／戒指對稱：必須同時在目錄內且已持有
+    if (typeof id === 'string' && ARMOR_MAP[id] && ownedArmors[id]) out[slot] = id;
   }
   return out;
 }
@@ -231,7 +258,7 @@ function sanitizePreset(raw: unknown): LoadoutPreset | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   const equippedWeaponIds = Array.isArray(r.equippedWeaponIds)
-    ? r.equippedWeaponIds.filter((id): id is string => typeof id === 'string')
+    ? r.equippedWeaponIds.filter((id): id is string => typeof id === 'string' && Boolean(WEAPON_MAP[id]))
     : [];
   const equippedArmor: Partial<Record<ArmorSlot, string>> = {};
   if (r.equippedArmor && typeof r.equippedArmor === 'object') {
@@ -325,6 +352,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
   const ownedWeapons = sanitizeOwnedGear(parsed.ownedWeapons, weaponLevelMax(WEAPON_MAP), WEAPON_MAP);
   const ownedArmors = sanitizeOwnedGear(parsed.ownedArmors, weaponLevelMax(ARMOR_MAP), ARMOR_MAP);
   const ownedAccessories = sanitizeOwnedGear(parsed.ownedAccessories, weaponLevelMax(ACCESSORY_MAP), ACCESSORY_MAP);
+  const unlockedSkillIds = sanitizeIdList(parsed.unlockedSkillIds, SKILL_NODE_MAP);
   const equippedWeaponIds = sanitizeIdList(parsed.equippedWeaponIds, WEAPON_MAP).filter(
     (id) => Boolean(ownedWeapons[id]),
   );
@@ -337,7 +365,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     unlockedClasses.includes(parsed.activeClassId)
       ? parsed.activeClassId
       : base.activeClassId;
-  const equippedArmor = sanitizeEquippedArmor(parsed.equippedArmor);
+  const equippedArmor = sanitizeEquippedArmor(parsed.equippedArmor, ownedArmors);
   const equippedAmuletId =
     parsed.equippedAmuletId &&
     ACCESSORY_MAP[parsed.equippedAmuletId]?.kind === 'amulet' &&
@@ -355,7 +383,21 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     ownedWeapons['standard_blade'] = { level: 1, copies: 1 };
   }
   // 此時 ownedWeapons 必非空：上方空池已回填 standard_blade，首把武器取值安全
-  const finalWeaponIds = equippedWeaponIds.length > 0 ? equippedWeaponIds : [Object.keys(ownedWeapons)[0]];
+  // 與 applyLoadoutPreset 對稱：出戰武器不超過目前強化樹解鎖的槽位上限
+  const maxWeaponSlots = getMaxWeaponSlots(unlockedSkillIds);
+  const finalWeaponIds = (
+    equippedWeaponIds.length > 0 ? equippedWeaponIds : [Object.keys(ownedWeapons)[0]]
+  ).slice(0, maxWeaponSlots);
+  const rawStreak =
+    parsed.dailyStreak && typeof parsed.dailyStreak === 'object'
+      ? (parsed.dailyStreak as Partial<DailyStreakState>)
+      : {};
+  const streakDays = finiteInt(rawStreak.days);
+  const streakBestDays = Math.max(streakDays, finiteInt(rawStreak.bestDays));
+  const streakLastDate =
+    typeof rawStreak.lastDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawStreak.lastDate)
+      ? rawStreak.lastDate
+      : '';
   return {
     ...base,
     selectedDifficulty: safeDifficulty,
@@ -370,7 +412,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     equippedRingId,
     unlockedClasses,
     activeClassId,
-    unlockedSkillIds: sanitizeIdList(parsed.unlockedSkillIds, SKILL_NODE_MAP),
+    unlockedSkillIds,
     loadoutPresets: Array.isArray(parsed.loadoutPresets)
       ? [0, 1, 2].map((i) => sanitizePreset(parsed.loadoutPresets?.[i]))
       : [null, null, null],
@@ -388,6 +430,11 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
             progress: {},
             claimedIds: [],
           },
+    dailyStreak: {
+      days: streakDays,
+      bestDays: streakBestDays,
+      lastDate: streakLastDate,
+    },
     screenShakeScale: Number.isFinite(Number(parsed.screenShakeScale))
       ? Math.max(0, Math.min(2, Number(parsed.screenShakeScale)))
       : 1,
@@ -422,6 +469,10 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
       chestsOpened: finiteInt(parsedStats.chestsOpened),
       maxKillStreak: finiteInt(parsedStats.maxKillStreak),
       totalDamageDealt: finiteInt(parsedStats.totalDamageDealt),
+      playTimeSec: finiteInt(parsedStats.playTimeSec),
+      totalDamageTaken: finiteInt(parsedStats.totalDamageTaken),
+      deaths: finiteInt(parsedStats.deaths),
+      totalWaves: finiteInt(parsedStats.totalWaves),
       clearedNightmareRegions: sanitizeIdList(parsedStats.clearedNightmareRegions, REGION_MAP),
     },
   };
@@ -979,14 +1030,21 @@ export function recordRunMasteryAndContracts(
 ): MetaProfile {
   const countsAsRun = params.countsAsRun !== false;
   const nextMastery: Record<string, WeaponMasteryEntry> = { ...(profile.weaponMastery ?? {}) };
+  // 同一 weaponId 若回報多筆（防禦性合併）：傷害／擊殺加總，出戰次數每把只 +1
+  const aggregatedTelemetry = new Map<string, { damage: number; kills: number }>();
   for (const item of params.weaponTelemetry) {
     if (!item || typeof item.weaponId !== 'string' || !WEAPON_MAP[item.weaponId]) continue;
-    const damage = finiteInt(item.damage);
-    const kills = finiteInt(item.kills);
-    const prev = nextMastery[item.weaponId] ?? { totalDamage: 0, totalKills: 0, runsUsed: 0 };
-    nextMastery[item.weaponId] = {
-      totalDamage: prev.totalDamage + damage,
-      totalKills: prev.totalKills + kills,
+    const prev = aggregatedTelemetry.get(item.weaponId) ?? { damage: 0, kills: 0 };
+    aggregatedTelemetry.set(item.weaponId, {
+      damage: prev.damage + finiteInt(item.damage),
+      kills: prev.kills + finiteInt(item.kills),
+    });
+  }
+  for (const [weaponId, agg] of aggregatedTelemetry) {
+    const prev = nextMastery[weaponId] ?? { totalDamage: 0, totalKills: 0, runsUsed: 0 };
+    nextMastery[weaponId] = {
+      totalDamage: prev.totalDamage + agg.damage,
+      totalKills: prev.totalKills + agg.kills,
       runsUsed: prev.runsUsed + (countsAsRun ? 1 : 0),
     };
   }
@@ -1015,6 +1073,24 @@ export function recordRunMasteryAndContracts(
   };
 }
 
+/** GDD 11.7.1 連續簽到推進：當日 3 項合約全部領取才 +1 Day；斷簽歸 1；每日只計一次 */
+export function advanceDailyStreak(
+  prev: DailyStreakState | undefined,
+  dateKey: string,
+  allClaimed: boolean,
+): DailyStreakState {
+  const safe: DailyStreakState = {
+    days: finiteInt(prev?.days),
+    bestDays: finiteInt(prev?.bestDays),
+    lastDate: typeof prev?.lastDate === 'string' ? prev.lastDate : '',
+  };
+  if (!allClaimed || safe.lastDate === dateKey) {
+    return { ...safe, bestDays: Math.max(safe.bestDays, safe.days) };
+  }
+  const days = isPreviousDateKey(safe.lastDate, dateKey) ? safe.days + 1 : 1;
+  return { days, bestDays: Math.max(safe.bestDays, days), lastDate: dateKey };
+}
+
 /** 領取已完成之每日戰術懸賞合約獎勵 */
 export function claimDailyContract(
   profile: MetaProfile,
@@ -1038,6 +1114,10 @@ export function claimDailyContract(
     nextChests[def.rewardChest] = (nextChests[def.rewardChest] ?? 0) + 1;
   }
 
+  const claimedIds = [...dc.claimedIds, contractId];
+  const allClaimed = contracts.every((c) => claimedIds.includes(c.id));
+  const nextStreak = advanceDailyStreak(profile.dailyStreak, dateKey, allClaimed);
+
   return {
     ok: true,
     profile: {
@@ -1047,13 +1127,33 @@ export function claimDailyContract(
       dailyContracts: {
         dateKey,
         progress: dc.progress,
-        claimedIds: [...dc.claimedIds, contractId],
+        claimedIds,
       },
+      dailyStreak: nextStreak,
       lifetimeStats: {
         ...profile.lifetimeStats,
         totalCredits: profile.lifetimeStats.totalCredits + def.rewardCR,
       },
     },
+  };
+}
+
+/** 把單局結算增量併入終身統計（GDD 11.10.4；缺欄位以 0 兜底） */
+export function accumulateLifetimeStats(
+  prev: MetaProfile['lifetimeStats'],
+  delta: {
+    playTimeSec?: number;
+    damageTaken?: number;
+    wavesCleared?: number;
+    died?: boolean;
+  },
+): MetaProfile['lifetimeStats'] {
+  return {
+    ...prev,
+    playTimeSec: Math.max(0, (prev.playTimeSec ?? 0) + finiteInt(delta.playTimeSec)),
+    totalDamageTaken: Math.max(0, (prev.totalDamageTaken ?? 0) + finiteInt(delta.damageTaken)),
+    deaths: Math.max(0, (prev.deaths ?? 0) + (delta.died ? 1 : 0)),
+    totalWaves: Math.max(0, (prev.totalWaves ?? 0) + finiteInt(delta.wavesCleared)),
   };
 }
 

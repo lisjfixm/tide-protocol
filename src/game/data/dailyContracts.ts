@@ -105,6 +105,22 @@ export function getTodayDateKey(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/** GDD 11.7.1 連續簽到里程碑階段天數（各檔獎勵仍待 GDD，不臆造） */
+export const STREAK_TIER_DAYS: readonly number[] = [1, 3, 7, 10, 15, 20, 30];
+
+/** 取下一階連續簽到天數；已達最高階段回傳 null */
+export function getNextStreakTier(currentDays: number): number | null {
+  return STREAK_TIER_DAYS.find((d) => d > currentDays) ?? null;
+}
+
+/** 判斷 prevKey 是否為 currKey 的前一日（YYYY-MM-DD，UTC 曆法計算避免時區誤差） */
+export function isPreviousDateKey(prevKey: string, currKey: string): boolean {
+  const prev = /^\d{4}-\d{2}-\d{2}$/.test(prevKey) ? Date.parse(`${prevKey}T00:00:00Z`) : NaN;
+  const curr = /^\d{4}-\d{2}-\d{2}$/.test(currKey) ? Date.parse(`${currKey}T00:00:00Z`) : NaN;
+  if (!Number.isFinite(prev) || !Number.isFinite(curr)) return false;
+  return curr - prev === 86400000;
+}
+
 function hashDateKey(dateKey: string): number {
   let h = 2166136261;
   for (let i = 0; i < dateKey.length; i++) {

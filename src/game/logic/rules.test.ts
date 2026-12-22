@@ -14,6 +14,8 @@ import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './s
 import { BASE_TIER_WEIGHTS, computeTierWeights, getCardIntraWeight, rollModuleChoices, type ModulePoolState } from './modulePool';
 import { computeRunRewards, rollSupplyChest } from './chestLoot';
 import {
+  accumulateLifetimeStats,
+  advanceDailyStreak,
   applyLoadoutPreset,
   autoEquipBestLoadout,
   claimAllMilestones,
@@ -40,7 +42,7 @@ import {
 import { evaluateMilestones, MILESTONES, MILESTONE_MAP } from '../data/milestones';
 import { evaluateLoadout } from './loadoutAdvisor';
 import { SpatialHashGrid } from './spatialGrid';
-import { generateDailyContracts, getTodayDateKey } from '../data/dailyContracts';
+import { generateDailyContracts, getNextStreakTier, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
 import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
@@ -1385,4 +1387,193 @@ test('Round12: non-object lifetimeStats input falls back to defaults without lea
   const p = imported.profile!;
   assert.equal(typeof p.lifetimeStats.runs, 'number');
   assert.equal(typeof p.lifetimeStats.totalKills, 'number');
+});
+
+test('Round17: loaded equipped weapons clamp to unlocked weapon slots', () => {
+  const ids = Object.keys(WEAPON_MAP).slice(0, 6);
+  const owned: Record<string, { level: number; copies: number }> = {};
+  for (const id of ids) owned[id] = { level: 1, copies: 1 };
+  const imported = importProfileJson(
+    JSON.stringify({ credits: 100, ownedWeapons: owned, equippedWeaponIds: ids }),
+  );
+  assert.equal(imported.ok, true);
+  const p = imported.profile!;
+  assert.equal(p.equippedWeaponIds.length, 3);
+  assert.ok(p.equippedWeaponIds.every((id) => Boolean(owned[id])));
+});
+
+test('Round17: loaded equipped armor must reference an owned armor piece', () => {
+  const armorIds = Object.keys(ARMOR_MAP);
+  const ownedId = armorIds[0];
+  const unownedHelmet = armorIds.find((id) => ARMOR_MAP[id].slot === 'helmet' && id !== ownedId)!;
+  const ownedChest = armorIds.find((id) => ARMOR_MAP[id].slot === 'chest')!;
+  const imported = importProfileJson(
+    JSON.stringify({
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      ownedArmors: { [ownedChest]: { level: 1, copies: 1 } },
+      equippedArmor: { helmet: unownedHelmet, chest: ownedChest },
+    }),
+  );
+  assert.equal(imported.ok, true);
+  const p = imported.profile!;
+  assert.equal(p.equippedArmor.helmet, undefined);
+  assert.equal(p.equippedArmor.chest, ownedChest);
+});
+
+test('Round17: preset sanitize drops unknown weapon ids at normalization time', () => {
+  const imported = importProfileJson(
+    JSON.stringify({
+      credits: 100,
+      ownedWeapons: { standard_blade: { level: 1, copies: 1 } },
+      loadoutPresets: [
+        {
+          name: '測試方案',
+          activeClassId: 'scavenger',
+          equippedWeaponIds: ['standard_blade', 'not_a_real_weapon'],
+          equippedArmor: {},
+          equippedAmuletId: null,
+          equippedRingId: null,
+        },
+        null,
+        null,
+      ],
+    }),
+  );
+  assert.equal(imported.ok, true);
+  const preset = imported.profile!.loadoutPresets[0]!;
+  assert.deepEqual(preset.equippedWeaponIds, ['standard_blade']);
+});
+
+test('Round17: duplicate telemetry rows merge damage/kills and count one run per weapon', () => {
+  const p0 = createInitialProfile();
+  const next = recordRunMasteryAndContracts(p0, {
+    kills: 10,
+    elitesKilled: 0,
+    bossesKilled: 0,
+    maxKillStreak: 3,
+    damageDealt: 500,
+    victory: true,
+    weaponTelemetry: [
+      { weaponId: 'standard_blade', damage: 200, kills: 4 },
+      { weaponId: 'standard_blade', damage: 300, kills: 6 },
+    ],
+  });
+  const m = next.weaponMastery.standard_blade!;
+  assert.equal(m.totalDamage, 500);
+  assert.equal(m.totalKills, 10);
+  assert.equal(m.runsUsed, 1);
+});
+
+test('Round17: lifetime stats sanitize new fields and accumulate run deltas', () => {
+  const legacy = importProfileJson(
+    JSON.stringify({ credits: 100, ownedWeapons: { standard_blade: { level: 1, copies: 1 } } }),
+  );
+  assert.equal(legacy.ok, true);
+  const base = legacy.profile!.lifetimeStats;
+  assert.equal(base.playTimeSec, 0);
+  assert.equal(base.totalDamageTaken, 0);
+  assert.equal(base.deaths, 0);
+  assert.equal(base.totalWaves, 0);
+
+  const next = accumulateLifetimeStats(base, {
+    playTimeSec: 125,
+    damageTaken: 88,
+    wavesCleared: 4,
+    died: true,
+  });
+  assert.equal(next.playTimeSec, 125);
+  assert.equal(next.totalDamageTaken, 88);
+  assert.equal(next.deaths, 1);
+  assert.equal(next.totalWaves, 4);
+  // 不覆寫既有欄位
+  assert.equal(next.totalKills, base.totalKills);
+  // 負值／缺省安全
+  const safe = accumulateLifetimeStats(next, { playTimeSec: -10, damageTaken: NaN, wavesCleared: 0 });
+  assert.equal(safe.playTimeSec, 125);
+  assert.equal(safe.totalDamageTaken, 88);
+  assert.equal(safe.deaths, 1);
+});
+
+test('Round17: daily streak advances only after all three contracts are claimed and resets on gap', () => {
+  const day1 = '2026-12-20';
+  let profile = createInitialProfile();
+  const contracts1 = generateDailyContracts(day1);
+  profile = {
+    ...profile,
+    dailyContracts: {
+      dateKey: day1,
+      progress: { kills: 999, elites: 99, bosses: 9, victories: 9, streak: 99, damage: 99999, runs: 9 },
+      claimedIds: [],
+    },
+  };
+  let res = claimDailyContract(profile, contracts1[0].id, day1);
+  assert.equal(res.ok, true);
+  profile = res.profile;
+  assert.equal(profile.dailyStreak.days, 0);
+  res = claimDailyContract(profile, contracts1[1].id, day1);
+  profile = res.profile;
+  assert.equal(profile.dailyStreak.days, 0);
+  res = claimDailyContract(profile, contracts1[2].id, day1);
+  profile = res.profile;
+  assert.equal(profile.dailyStreak.days, 1);
+  assert.equal(profile.dailyStreak.bestDays, 1);
+  assert.equal(profile.dailyStreak.lastDate, day1);
+
+  // 次日續簽
+  const day2 = '2026-12-21';
+  const contracts2 = generateDailyContracts(day2);
+  profile = {
+    ...profile,
+    dailyContracts: {
+      dateKey: day2,
+      progress: { kills: 999, elites: 99, bosses: 9, victories: 9, streak: 99, damage: 99999, runs: 9 },
+      claimedIds: [],
+    },
+  };
+  for (const c of contracts2) {
+    const r = claimDailyContract(profile, c.id, day2);
+    assert.equal(r.ok, true);
+    profile = r.profile;
+  }
+  assert.equal(profile.dailyStreak.days, 2);
+  assert.equal(profile.dailyStreak.bestDays, 2);
+
+  // 斷簽兩日後重新開始：歸 1，最佳保留
+  const day5 = '2026-12-24';
+  const contracts5 = generateDailyContracts(day5);
+  profile = {
+    ...profile,
+    dailyContracts: {
+      dateKey: day5,
+      progress: { kills: 999, elites: 99, bosses: 9, victories: 9, streak: 99, damage: 99999, runs: 9 },
+      claimedIds: [],
+    },
+  };
+  for (const c of contracts5) {
+    const r = claimDailyContract(profile, c.id, day5);
+    assert.equal(r.ok, true);
+    profile = r.profile;
+  }
+  assert.equal(profile.dailyStreak.days, 1);
+  assert.equal(profile.dailyStreak.bestDays, 2);
+  assert.equal(profile.dailyStreak.lastDate, day5);
+});
+
+test('Round17: streak helper handles tiers, same-day replay and consecutive date keys', () => {
+  assert.equal(getNextStreakTier(0), 1);
+  assert.equal(getNextStreakTier(1), 3);
+  assert.equal(getNextStreakTier(7), 10);
+  assert.equal(getNextStreakTier(30), null);
+  assert.equal(isPreviousDateKey('2026-12-31', '2027-01-01'), true);
+  assert.equal(isPreviousDateKey('2026-12-30', '2027-01-01'), false);
+  assert.equal(isPreviousDateKey('', '2027-01-01'), false);
+
+  const first = advanceDailyStreak(undefined, '2026-12-20', true);
+  assert.deepEqual(first, { days: 1, bestDays: 1, lastDate: '2026-12-20' });
+  const replay = advanceDailyStreak(first, '2026-12-20', true);
+  assert.equal(replay.days, 1);
+  const notAll = advanceDailyStreak(first, '2026-12-21', false);
+  assert.equal(notAll.days, 1);
+  assert.equal(notAll.lastDate, '2026-12-20');
 });

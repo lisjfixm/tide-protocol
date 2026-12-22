@@ -17,6 +17,7 @@ import type { ArmorSlot, ChestTier, DifficultyId, RunStatsSnapshot } from './gam
 import { TideGameEngine } from './game/engine/gameEngine';
 import type { ChestDropResult } from './game/logic/chestLoot';
 import {
+  accumulateLifetimeStats,
   applyLoadoutPreset,
   autoEquipBestLoadout,
   claimAllMilestones,
@@ -129,19 +130,27 @@ export default function App() {
               [res.regionId]: Math.max(prev.regionBestWave?.[res.regionId] ?? 0, res.wave),
             },
             recentRuns: countsAsRun ? [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10) : (prev.recentRuns ?? []),
-            lifetimeStats: {
-              ...prev.lifetimeStats,
-              runs: prev.lifetimeStats.runs + (countsAsRun ? 1 : 0),
-              victories: prev.lifetimeStats.victories + (res.victory ? 1 : 0),
-              totalKills: prev.lifetimeStats.totalKills + res.kills,
-              elitesKilled: (prev.lifetimeStats.elitesKilled ?? 0) + res.elitesKilled,
-              bossesKilled: (prev.lifetimeStats.bossesKilled ?? 0) + res.bossesKilled,
-              maxKillStreak: Math.max(prev.lifetimeStats.maxKillStreak ?? 0, res.maxKillStreak),
-              totalDamageDealt: (prev.lifetimeStats.totalDamageDealt ?? 0) + res.damageDealt,
-              highestWave: Math.max(prev.lifetimeStats.highestWave, res.wave),
-              totalCredits: prev.lifetimeStats.totalCredits + res.creditsEarned,
-              clearedNightmareRegions: nextNightmare,
-            },
+            lifetimeStats: accumulateLifetimeStats(
+              {
+                ...prev.lifetimeStats,
+                runs: prev.lifetimeStats.runs + (countsAsRun ? 1 : 0),
+                victories: prev.lifetimeStats.victories + (res.victory ? 1 : 0),
+                totalKills: prev.lifetimeStats.totalKills + res.kills,
+                elitesKilled: (prev.lifetimeStats.elitesKilled ?? 0) + res.elitesKilled,
+                bossesKilled: (prev.lifetimeStats.bossesKilled ?? 0) + res.bossesKilled,
+                maxKillStreak: Math.max(prev.lifetimeStats.maxKillStreak ?? 0, res.maxKillStreak),
+                totalDamageDealt: (prev.lifetimeStats.totalDamageDealt ?? 0) + res.damageDealt,
+                highestWave: Math.max(prev.lifetimeStats.highestWave, res.wave),
+                totalCredits: prev.lifetimeStats.totalCredits + res.creditsEarned,
+                clearedNightmareRegions: nextNightmare,
+              },
+              {
+                playTimeSec: res.playTimeSec,
+                damageTaken: res.damageTaken,
+                wavesCleared: res.wavesCleared,
+                died: !res.victory,
+              },
+            ),
           };
           return recordRunMasteryAndContracts(baseUpdated, {
             kills: res.kills,

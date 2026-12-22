@@ -8,7 +8,7 @@ import {
   MILESTONE_CATEGORY_LABEL,
   MILESTONE_CATEGORY_ORDER,
 } from '../game/data/milestones';
-import { generateDailyContracts, getTodayDateKey } from '../game/data/dailyContracts';
+import { generateDailyContracts, getNextStreakTier, getTodayDateKey } from '../game/data/dailyContracts';
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP, REGIONS } from '../game/data/regions';
 import { WEAPON_MAP } from '../game/data/weapons';
@@ -101,6 +101,13 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
   const [importText, setImportText] = useState('');
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const streak = profile.dailyStreak ?? { days: 0, bestDays: 0, lastDate: '' };
+  const nextStreakTier = getNextStreakTier(streak.days);
+  const playTimeMin = Math.floor((profile.lifetimeStats.playTimeSec ?? 0) / 60);
+  const playTimeLabel =
+    playTimeMin >= 60
+      ? `${Math.floor(playTimeMin / 60)} 小時 ${playTimeMin % 60} 分`
+      : `${playTimeMin} 分 ${(profile.lifetimeStats.playTimeSec ?? 0) % 60} 秒`;
 
   const milestones = useMemo(() => evaluateMilestones(profile), [profile]);
   const completedCount = useMemo(() => milestones.filter((m) => m.completed).length, [milestones]);
@@ -226,6 +233,19 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-cyan-300">今日戰術懸賞合約（{todayKey}）</span>
               <span className="text-[11px] font-mono text-slate-400">跨日自動刷新</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono text-slate-400">
+              <span>
+                連續簽到 <b className="text-cyan-300">{streak.days}</b> 天（最佳 {streak.bestDays} 天）
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>
+                {nextStreakTier
+                  ? `下一階段 ${nextStreakTier} 天（獎勵待 GDD）`
+                  : '已達 30 天最高階段（獎勵待 GDD）'}
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>今日三項全部領取計 +1 Day</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               {dailyContracts.map((dc) => {
@@ -465,6 +485,10 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
             <StatCard label="歷史最高尸潮" value={`第 ${profile.lifetimeStats.highestWave} 波`} />
             <StatCard label="最高單局連殺" value={`${profile.lifetimeStats.maxKillStreak} 連殺`} />
             <StatCard label="累計造成傷害" value={profile.lifetimeStats.totalDamageDealt.toLocaleString()} />
+            <StatCard label="累計承受傷害" value={(profile.lifetimeStats.totalDamageTaken ?? 0).toLocaleString()} />
+            <StatCard label="累計死亡次數" value={(profile.lifetimeStats.deaths ?? 0).toLocaleString()} />
+            <StatCard label="累計通關尸潮" value={`${(profile.lifetimeStats.totalWaves ?? 0).toLocaleString()} 波`} />
+            <StatCard label="累計遊玩時長" value={playTimeLabel} />
           </section>
 
           {(profile.recentRuns?.length ?? 0) > 0 && (

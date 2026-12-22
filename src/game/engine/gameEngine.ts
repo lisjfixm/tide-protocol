@@ -221,6 +221,10 @@ export class TideGameEngine {
     bossesKilled: number;
     maxKillStreak: number;
     damageDealt: number;
+    /** GDD 11.10.4 終身統計增量：本段結算承受傷害／新增通關尸潮數／遊玩秒數差 */
+    damageTaken: number;
+    wavesCleared: number;
+    playTimeSec: number;
     wave: number;
     elapsedSec: number;
     regionId: string;
@@ -276,6 +280,8 @@ export class TideGameEngine {
   private kills = 0;
   private damageDealt = 0;
   private damageTaken = 0;
+  private lastFinalizeElapsedSec = 0;
+  private lastFinalizeWave = 0;
   private runCredits = 0;
   private backupCoreUsed = false;
   private defeatBeatTimer = 0;
@@ -564,6 +570,8 @@ export class TideGameEngine {
     this.kills = 0;
     this.damageDealt = 0;
     this.damageTaken = 0;
+    this.lastFinalizeElapsedSec = 0;
+    this.lastFinalizeWave = 0;
     this.runCredits = 0;
     this.elitesKilled = 0;
     this.bossesKilled = 0;
@@ -1068,6 +1076,8 @@ export class TideGameEngine {
     this.kills = 0;
     this.damageDealt = 0;
     this.damageTaken = 0;
+    this.lastFinalizeElapsedSec = 0;
+    this.lastFinalizeWave = 0;
     this.runCredits = 0;
     this.backupCoreUsed = false;
     this.defeatBeatTimer = 0;
@@ -3639,6 +3649,11 @@ export class TideGameEngine {
         this.syncBodyState();
         // 續戰敗戰不沿用首場勝利獎勵摘要，避免敗戰畫面列出上一場 CR／補給箱
         this.rewardSummary = undefined;
+        const endElapsedSec = Math.round(this.elapsedSec);
+        const endPlayTimeSec = Math.max(0, endElapsedSec - this.lastFinalizeElapsedSec);
+        this.lastFinalizeElapsedSec = endElapsedSec;
+        const endWavesCleared = Math.max(0, this.wave - 1 - this.lastFinalizeWave);
+        this.lastFinalizeWave += endWavesCleared;
         this.onRunComplete({
           creditsEarned: this.runCredits,
           chestsEarned: {},
@@ -3648,8 +3663,11 @@ export class TideGameEngine {
           bossesKilled: 0,
           maxKillStreak: this.maxKillStreak,
           damageDealt: 0,
+          damageTaken: Math.round(this.damageTaken),
+          wavesCleared: endWavesCleared,
+          playTimeSec: endPlayTimeSec,
           wave: this.wave,
-          elapsedSec: Math.round(this.elapsedSec),
+          elapsedSec: endElapsedSec,
           regionId: this.currentRegion.id,
           difficulty: this.profile.selectedDifficulty,
           isEndless: this.isEndless,
@@ -3685,6 +3703,13 @@ export class TideGameEngine {
     else this.sound.playDefeat();
     this.input.clearAll();
     this.syncBodyState();
+    const endElapsedSec = Math.round(this.elapsedSec);
+    const endPlayTimeSec = Math.max(0, endElapsedSec - this.lastFinalizeElapsedSec);
+    this.lastFinalizeElapsedSec = endElapsedSec;
+    const endWavesCleared = victory
+      ? Math.max(0, this.currentRegion.targetWaves - this.lastFinalizeWave)
+      : Math.max(0, this.wave - 1 - this.lastFinalizeWave);
+    this.lastFinalizeWave += endWavesCleared;
     this.onRunComplete({
       creditsEarned: totalCR,
       chestsEarned: rewards.chestsEarned,
@@ -3694,8 +3719,11 @@ export class TideGameEngine {
       bossesKilled: this.bossesKilled,
       maxKillStreak: this.maxKillStreak,
       damageDealt: Math.round(this.damageDealt),
+      damageTaken: Math.round(this.damageTaken),
+      wavesCleared: endWavesCleared,
+      playTimeSec: endPlayTimeSec,
       wave: this.wave,
-      elapsedSec: Math.round(this.elapsedSec),
+      elapsedSec: endElapsedSec,
       regionId: this.currentRegion.id,
       difficulty: this.profile.selectedDifficulty,
       isEndless: this.isEndless,
