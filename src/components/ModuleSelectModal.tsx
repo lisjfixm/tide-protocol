@@ -273,7 +273,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
         </div>
 
         {/* 三選一階梯進場模組卡片 */}
-        <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-stretch">
           {choices.map((card, idx) => {
             const color = RARITY_COLOR[card.rarity];
             const ownedStacks = stackMap[card.id] ?? 0;
@@ -308,7 +308,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                       ? `inset 0 0 16px ${color}14`
                       : undefined,
                 }}
-                className="card-flip-in relative text-left bg-[#131922] hover:bg-[#182230] border border-slate-700/80 p-4 sm:p-5 flex flex-col justify-between gap-4 transition-[background-color,border-color] duration-150 cursor-pointer group overflow-hidden"
+                className="card-flip-in relative text-left bg-[#131922] hover:bg-[#182230] border border-slate-700/80 p-3 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 h-full min-w-0 transition-[background-color,border-color] duration-150 cursor-pointer group overflow-hidden"
               >
                 <div
                   className="absolute top-0 left-0 right-0 h-[3px]"
@@ -325,7 +325,7 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                   />
                 )}
 
-                <div>
+                <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between text-xs mb-3">
                     <span className="font-bold tracking-wider" style={{ color }}>
                       {RARITY_LABEL[card.rarity]}模組
@@ -341,19 +341,19 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5">
                     <div
-                      className="w-14 h-14 bg-[#0b0f14] border flex items-center justify-center shrink-0"
+                      className="w-10 h-10 sm:w-14 sm:h-14 bg-[#0b0f14] border flex items-center justify-center shrink-0"
                       style={{ borderColor: `${color}77` }}
                     >
                       <ModuleSchematicSvg
                         effectKey={card.key}
                         color={color}
-                        className="w-11 h-11"
+                        className="w-8 h-8 sm:w-11 sm:h-11"
                       />
                     </div>
                     <div className="min-w-0">
-                      <h3 className="text-base font-bold text-slate-100 leading-snug">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-100 leading-snug">
                         {card.name}
                       </h3>
                       <p className="text-[11px] font-mono text-slate-400 truncate mt-0.5">
@@ -362,9 +362,9 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-4 py-2.5 px-3 bg-[#0b0f14] border border-slate-800/90">
+                  <div className="mt-3 sm:mt-4 py-2 px-2.5 sm:px-3 bg-[#0b0f14] border border-slate-800/90">
                     <div
-                      className="text-base font-black font-mono tabular-nums tracking-tight"
+                      className="text-sm sm:text-base font-black font-mono tabular-nums tracking-tight"
                       style={{ color }}
                     >
                       {card.valueLabel}
@@ -377,13 +377,13 @@ export const ModuleSelectModal: React.FC<ModuleSelectModalProps> = ({
                     </div>
                   )}
 
-                  <p className="text-xs text-slate-300 leading-relaxed mt-3">
+                  <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed mt-3">
                     {card.description}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400">
+                <div className="pt-3 border-t border-slate-800 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-[11px]">
+                  <span className="text-slate-400 min-w-0">
                     {card.stackable
                       ? ownedStacks > 0
                         ? `已裝載 ${ownedStacks} 層`
