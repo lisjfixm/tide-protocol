@@ -290,6 +290,7 @@ export class TideGameEngine {
   private weaponKillsMap: Record<string, number> = {};
   private delayedVolleys: DelayedVolley[] = [];
   private bladeSlashTimer = 0;
+  private fireKickTimer = 0;
   private droneMeshes: THREE.Mesh[] = [];
   private droneAngle = 0;
   private trailTimer = 0;
@@ -1094,6 +1095,7 @@ export class TideGameEngine {
     this.hitEdgeTimer = 0;
     this.hazardWarning = null;
     this.bladeSlashTimer = 0;
+    this.fireKickTimer = 0;
     this.trailTimer = 0;
     this.hazardTickTimer = 0;
 
@@ -1101,6 +1103,7 @@ export class TideGameEngine {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
       this.survivor.bodyPivot.scale.set(1, 1, 1);
+      this.survivor.muzzleFlash.visible = false;
     }
 
     // 切回戰鬥軌道相機起始位姿（可隨時滑鼠／觸控拖曳旋轉）
@@ -1154,6 +1157,7 @@ export class TideGameEngine {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
       this.survivor.bodyPivot.scale.set(1, 1, 1);
+      this.survivor.muzzleFlash.visible = false;
     }
     this.syncBodyState();
     this.emitSnapshot();
@@ -1843,10 +1847,33 @@ export class TideGameEngine {
 
       const swing = moving ? Math.sin(phase) * 0.55 : 0;
       const idleArm = idle ? Math.sin(this.breathClock * 2.2) * 0.04 : 0;
+      // 開火後座力：持槍雙臂上抬回踢、軀幹微後仰，計時器線性衰減
+      if (this.fireKickTimer > 0) {
+        this.fireKickTimer = Math.max(0, this.fireKickTimer - dt);
+      }
+      const kick = this.fireKickTimer > 0 ? Math.min(1, this.fireKickTimer / 0.1) : 0;
+      // 槍口火光：跟隨後座力計時器亮起並快速收縮淡出
+      const flash = this.survivor.muzzleFlash;
+      if (kick > 0) {
+        flash.visible = true;
+        flash.scale.setScalar(0.5 + kick * 1.15);
+        flash.rotation.z += dt * 28;
+        (flash.material as THREE.MeshBasicMaterial).opacity = kick * 0.95;
+      } else if (flash.visible) {
+        flash.visible = false;
+        (flash.material as THREE.MeshBasicMaterial).opacity = 0;
+      }
       this.survivor.leftLeg.rotation.x = swing;
       this.survivor.rightLeg.rotation.x = -swing;
-      this.survivor.leftArm.rotation.x = -swing * 0.7 + idleArm;
-      this.survivor.rightArm.rotation.x = swing * 0.7 + idleArm;
+      this.survivor.leftArm.rotation.x = -swing * 0.7 + idleArm - kick * 0.1;
+      this.survivor.rightArm.rotation.x = swing * 0.7 + idleArm - kick * 0.24;
+      this.survivor.bodyPivot.rotation.x = -kick * 0.045;
+
+      // 發光核心呼吸脈動（背包核心／武器輝光／護目鏡／飾條）
+      for (let i = 0; i < this.survivor.coreMats.length; i++) {
+        const g = this.survivor.coreMats[i];
+        g.mat.emissiveIntensity = g.base + Math.sin(this.breathClock * g.speed + i * 0.9) * g.amp;
+      }
 
       // 短刃斬擊殘影衰減
       if (this.bladeSlashTimer > 0) {
@@ -2149,6 +2176,9 @@ export class TideGameEngine {
     };
     const color = colorMap[def.element] ?? 0xfbbf24;
 
+    // 開火後座力（散射霰彈更重一點），由 updatePlayer 驅動持槍臂回踢
+    this.fireKickTimer = Math.max(this.fireKickTimer, def.archetype === 'scatter_shot' ? 0.12 : 0.1);
+
     for (let i = 0; i < projCount; i++) {
       const frac = projCount === 1 ? 0 : i / (projCount - 1) - 0.5;
       const angle = baseAngle + frac * spread;
@@ -2419,6 +2449,9 @@ export class TideGameEngine {
       gaitPhase: Math.random() * 6,
       spawnTimer: 0,
     });
+
+    // 破土而出塵埃（純視覺，不影響碰撞與數值）
+    this.particles.burst(pos.x, 0.22, pos.z, isElite ? 9 : 5, 0x94a3b8, 2.4, 0.13, 0.3, 7);
   }
 
   private spawnBoss(bossId: string, bossName: string, splitDepth = 0, customPos?: { x: number; z: number }) {
@@ -2519,6 +2552,8 @@ export class TideGameEngine {
         e.z += e.deathDirZ * dt * 2.5 * (1 - progress);
         e.rig.root.position.set(e.x, 0, e.z);
         e.rig.bodyPivot.rotation.x = progress * (Math.PI * 0.48);
+        // 倒地時依死亡方向輕微側翻，破除單一軸向僵硬的「直板」感
+        e.rig.bodyPivot.rotation.z = progress * 0.24 * (e.deathDirX >= 0 ? 1 : -1);
         e.rig.bodyPivot.scale.setScalar(Math.max(0.01, 1 - progress * 0.7));
         if (e.deathTimer <= 0) {
           this.combatGroup.remove(e.rig.root);
@@ -2587,6 +2622,8 @@ export class TideGameEngine {
         // 蓄力前搖高舉雙臂強化動作可讀性
         e.rig.leftArm.rotation.x = -Math.PI * (0.35 + frac * 0.72);
         e.rig.rightArm.rotation.x = -Math.PI * (0.35 + frac * 0.72);
+        // 蓄力時核心高頻閃爍（越接近出手越急促）
+        e.rig.glowMat.emissiveIntensity = 2.2 + frac * 0.9 + Math.sin(this.elapsedSec * (16 + frac * 14)) * 0.4;
         if (e.telegraphRing) {
           (e.telegraphRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + frac * 0.55;
         }
@@ -2754,6 +2791,22 @@ export class TideGameEngine {
       const idleArm = moving ? 0 : Math.sin(e.gaitPhase * 0.5) * 0.06;
       e.rig.leftArm.rotation.x = -Math.PI * 0.35 - stride * armSwing + idleArm;
       e.rig.rightArm.rotation.x = -Math.PI * 0.35 + stride * armSwing - idleArm;
+
+      // 眼窩／胸腔核心呼吸脈動：狂暴時更亮更快，提升威脅可讀性
+      const glowBase = 1.65 + (e.enraged ? 0.55 : 0);
+      const glowAmp = 0.3 + (e.enraged ? 0.25 : 0);
+      const glowSpeed = e.enraged ? 6.2 : 1.9;
+      e.rig.glowMat.emissiveIntensity =
+        glowBase + Math.sin(this.elapsedSec * glowSpeed + e.id * 0.9) * glowAmp;
+      // 原型專屬發光件脈動（噴吐者酸囊等）
+      const pMats = e.rig.pulseMats;
+      if (pMats) {
+        for (let pi = 0; pi < pMats.length; pi++) {
+          const pm = pMats[pi];
+          pm.mat.emissiveIntensity =
+            pm.base + Math.sin(this.elapsedSec * pm.speed + e.id * 0.7 + pi) * pm.amp;
+        }
+      }
 
       // 起身縮放僅在過渡期接管；完成後交回受擊擠壓邏輯，避免覆寫 squash
       if (e.spawnTimer < 1) {

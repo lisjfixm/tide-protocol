@@ -22,6 +22,10 @@ export interface SurvivorRig {
   bladeRing: THREE.Group;
   auraDisc: THREE.Mesh;
   hitFlashMats: THREE.MeshStandardMaterial[];
+  /** 發光核心材質（背包核心／武器輝光／面罩），由引擎驅動呼吸脈動 */
+  coreMats: { mat: THREE.MeshStandardMaterial; base: number; amp: number; speed: number }[];
+  /** 槍口火光（開火時短暫顯示，掛在步槍槍口） */
+  muzzleFlash: THREE.Mesh;
   /** 僅釋放本實例獨有材質與環繞特效幾何（絕不釋放模組級共用幾何） */
   disposeUnique: () => void;
 }
@@ -36,6 +40,10 @@ export interface EnemyRig {
   leftArm: THREE.Object3D;
   rightArm: THREE.Object3D;
   hitFlashMats: THREE.MeshStandardMaterial[];
+  /** 眼窩／胸腔核心發光材質，由引擎驅動呼吸脈動（狂暴時加劇） */
+  glowMat: THREE.MeshStandardMaterial;
+  /** 原型專屬發光件（如噴吐者酸囊）的脈動參數表，可選 */
+  pulseMats?: { mat: THREE.MeshStandardMaterial; base: number; amp: number; speed: number }[];
   hpBarFill: THREE.Mesh;
   hpBarGroup: THREE.Group;
   /** 僅釋放本實例獨有之材質（絕不釋放共用幾何體） */
@@ -786,6 +794,19 @@ export function createSurvivorRig(
   const rifle = buildTacticalPulseRifle(plateMat, darkTrimMat, weaponGlowMat);
   rifle.position.set(-0.06, -0.42, 0.36);
   rifle.rotation.set(-0.06, -0.14, 0);
+  // 槍口火光（加法混合短閃，預設隱藏）
+  const muzzleFlashMat = new THREE.MeshBasicMaterial({
+    color: 0xffd27a,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const muzzleFlash = new THREE.Mesh(sharedOctaCore, muzzleFlashMat);
+  muzzleFlash.position.set(0, 0.032, 0.95);
+  muzzleFlash.rotation.set(0.4, 0.3, 0);
+  muzzleFlash.visible = false;
+  rifle.add(muzzleFlash);
   rightArm.add(rifle);
   bodyPivot.add(rightArm);
 
@@ -890,6 +911,7 @@ export function createSurvivorRig(
     weaponGlowMat,
     slashMat,
     auraMat,
+    muzzleFlashMat,
   ];
 
   return {
@@ -902,6 +924,13 @@ export function createSurvivorRig(
     bladeRing,
     auraDisc,
     hitFlashMats: [suitMat, plateMat, darkTrimMat],
+    coreMats: [
+      { mat: packCoreMat, base: 1.15, amp: 0.38, speed: 4.6 },
+      { mat: weaponGlowMat, base: 1.35, amp: 0.32, speed: 3.8 },
+      { mat: visorMat, base: 1.35, amp: 0.18, speed: 2.6 },
+      { mat: accentMat, base: 0.14, amp: 0.08, speed: 3.1 },
+    ],
+    muzzleFlash,
     disposeUnique: () => {
       for (const m of uniqueMats) m.dispose();
       slashGeo.dispose();
@@ -1152,6 +1181,7 @@ export function createEnemyRig(
 
   // 4. 四大原型＋九大區域首領專屬 3A 特徵件
   const extraUniqueMats: THREE.Material[] = [];
+  const pulseMats: { mat: THREE.MeshStandardMaterial; base: number; amp: number; speed: number }[] = [];
   if (archetype === 'spitter') {
     const sacMat = new THREE.MeshPhysicalMaterial({
       color: cfg.glow,
@@ -1162,6 +1192,7 @@ export function createEnemyRig(
       clearcoat: 1.0,
     });
     extraUniqueMats.push(sacMat);
+    pulseMats.push({ mat: sacMat, base: 1.1, amp: 0.5, speed: 3.2 });
     const sacMain = new THREE.Mesh(sharedSphereSmooth, sacMat);
     sacMain.scale.set(0.76, 0.68, 0.72);
     sacMain.position.set(0, 1.16, -0.26);
@@ -1320,6 +1351,8 @@ export function createEnemyRig(
     leftArm,
     rightArm,
     hitFlashMats: [skinMat, armorMat],
+    glowMat,
+    pulseMats,
     hpBarFill,
     hpBarGroup,
     disposeUnique: () => {
