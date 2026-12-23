@@ -146,6 +146,16 @@ export default function App() {
               ...(prev.regionBestWave ?? {}),
               [res.regionId]: Math.max(prev.regionBestWave?.[res.regionId] ?? 0, res.wave),
             },
+            regionBestClearSec:
+              res.victory && !res.isEndless
+                ? {
+                    ...(prev.regionBestClearSec ?? {}),
+                    [res.regionId]: Math.min(
+                      prev.regionBestClearSec?.[res.regionId] ?? Number.POSITIVE_INFINITY,
+                      res.elapsedSec,
+                    ),
+                  }
+                : (prev.regionBestClearSec ?? {}),
             recentRuns: countsAsRun ? [runEntry, ...(prev.recentRuns ?? [])].slice(0, 10) : (prev.recentRuns ?? []),
             lifetimeStats: accumulateLifetimeStats(
               {
@@ -177,6 +187,7 @@ export default function App() {
             damageDealt: res.damageDealt,
             victory: res.victory,
             weaponTelemetry: res.weaponTelemetry ?? [],
+            playTimeSec: res.playTimeSec,
             countsAsRun,
           });
         });
@@ -249,6 +260,16 @@ export default function App() {
       commitProfile((prev) => ({
         ...prev,
         fieldOfView: Math.max(50, Math.min(110, Math.round(value))),
+      }));
+    },
+    [commitProfile],
+  );
+
+  const handleMasterVolumeChange = useCallback(
+    (value: number) => {
+      commitProfile((prev) => ({
+        ...prev,
+        masterVolume: Math.max(0, Math.min(1, value)),
       }));
     },
     [commitProfile],
@@ -628,11 +649,13 @@ export default function App() {
           showRadar={profile.showRadar}
           showDamageNumbers={profile.showDamageNumbers}
           fieldOfView={profile.fieldOfView ?? 52}
+          masterVolume={profile.masterVolume ?? 1}
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
           onToggleRadar={handleToggleRadar}
           onToggleDamageNumbers={handleToggleDamageNumbers}
           onFieldOfViewChange={handleFieldOfViewChange}
+          onMasterVolumeChange={handleMasterVolumeChange}
           onResume={() => engineRef.current?.togglePause()}
           onRestart={handleStart}
           onReturnTitle={() => engineRef.current?.returnToTitle()}

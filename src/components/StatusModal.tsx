@@ -18,11 +18,13 @@ interface StatusModalProps {
   showRadar: boolean;
   showDamageNumbers: boolean;
   fieldOfView: number;
+  masterVolume: number;
   onToggleVistaDetail: () => void;
   onToggleTouchControls: () => void;
   onToggleRadar: () => void;
   onToggleDamageNumbers: () => void;
   onFieldOfViewChange: (value: number) => void;
+  onMasterVolumeChange: (value: number) => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnTitle: () => void;
@@ -36,11 +38,13 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   showRadar,
   showDamageNumbers,
   fieldOfView,
+  masterVolume,
   onToggleVistaDetail,
   onToggleTouchControls,
   onToggleRadar,
   onToggleDamageNumbers,
   onFieldOfViewChange,
+  onMasterVolumeChange,
   onResume,
   onRestart,
   onReturnTitle,
@@ -266,6 +270,22 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               />
               <span className="font-mono tabular-nums text-amber-300 w-9 text-right">
                 {Math.max(50, Math.min(110, fieldOfView))}°
+              </span>
+            </label>
+            <label className="sm:col-span-2 bg-[#0a0e14] border border-slate-800/90 px-3 py-2 flex items-center gap-3 text-[11px] text-slate-300">
+              <span className="font-semibold whitespace-nowrap">主音量</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={Math.max(0, Math.min(1, masterVolume))}
+                onChange={(e) => onMasterVolumeChange(Number(e.target.value))}
+                aria-label="主音量（0 至 1）"
+                className="flex-1 accent-sky-500 cursor-pointer"
+              />
+              <span className="font-mono tabular-nums text-sky-300 w-9 text-right">
+                {Math.round(Math.max(0, Math.min(1, masterVolume)) * 100)}%
               </span>
             </label>
             <div className="sm:col-span-2 bg-[#0a0e14] border border-slate-800/90 px-3 py-2 text-[10px] font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-1">

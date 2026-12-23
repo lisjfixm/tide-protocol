@@ -34,6 +34,7 @@ import { getWeaponLevelStats, WEAPON_MAP } from '../data/weapons';
 import { computeRunRewards } from '../logic/chestLoot';
 import { profileToLoadout, type MetaProfile } from '../logic/metaStore';
 import { rollModuleChoices } from '../logic/modulePool';
+import { clampSandboxWave } from '../logic/sandboxRules';
 import {
   computeCameraRelativeMove,
   findSafeSpawnPoint,
@@ -469,6 +470,7 @@ export class TideGameEngine {
     if (initialProfile.mutedPref) {
       this.sound.setMuted(true);
     }
+    this.sound.setMasterVolume(initialProfile.masterVolume ?? 1);
     this.statusAuraMesh = new THREE.Mesh(
       _ringGeo,
       new THREE.MeshBasicMaterial({
@@ -554,6 +556,7 @@ export class TideGameEngine {
       nextWeapons[0] !== this.profile.equippedWeaponIds[0];
     this.profile = nextProfile;
     this.sound.setMuted(nextProfile.mutedPref);
+    this.sound.setMasterVolume(nextProfile.masterVolume ?? 1);
     if (this.phase === 'title') {
       // 標題／整備階段匯入或重置存檔後，清掉上一局殘留的局內狀態，避免屬性預覽混入舊模組
       this.resetRunResidualState();
@@ -979,7 +982,8 @@ export class TideGameEngine {
 
   public sandboxSetWave(targetWave: number) {
     if (!this.isSandbox) return;
-    this.wave = Math.max(1, Math.min(20, Math.floor(targetWave)));
+    // GDD 11.9.1 Final Swarm Wave 1–500
+    this.wave = clampSandboxWave(targetWave);
     this.waveBanner = `模擬場強度切換至第 ${this.wave} 尸潮倍率`;
     this.waveBannerTimer = 2.0;
     this.emitSnapshot();

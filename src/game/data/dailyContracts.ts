@@ -11,7 +11,8 @@ export type DailyContractMetric =
   | 'victories'
   | 'streak'
   | 'damage'
-  | 'runs';
+  | 'runs'
+  | 'playtime';
 
 export interface DailyContractDef {
   id: string;
@@ -94,6 +95,16 @@ const CONTRACT_POOL: DailyContractDef[] = [
     metric: 'runs',
     target: 2,
     rewardCR: 100,
+    rewardChest: 'common',
+  },
+  {
+    // GDD 11.7.1 任務示例「Play 45:00」：以累計遊玩秒數計量（2700 秒）
+    id: 'dc_playtime_45m',
+    title: '長時作戰值班',
+    description: '今日累計遊玩 45 分鐘',
+    metric: 'playtime',
+    target: 2700,
+    rewardCR: 160,
     rewardChest: 'common',
   },
 ];

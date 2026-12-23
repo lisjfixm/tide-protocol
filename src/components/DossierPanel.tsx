@@ -14,11 +14,18 @@ import { DIFFICULTIES, REGION_MAP, REGIONS } from '../game/data/regions';
 import { WEAPON_MAP } from '../game/data/weapons';
 import { MODULE_CARDS } from '../game/data/modules';
 import { getModulePoolStatus } from '../game/logic/modulePool';
+import {
+  buildRegionRecords,
+  buildWeaponKillBoard,
+  formatRecordDuration,
+  getFastestClear,
+} from '../game/logic/leaderboard';
+import { GUIDE_SOURCE_NOTE, RECOMMENDED_SKILL_TREE_ORDER, UPGRADE_GUIDE_TIERS } from '../game/data/guides';
 import { RARITY_COLOR, RARITY_LABEL, type MilestoneCategory, type ModuleRarity } from '../game/data/types';
 import { exportProfileJson, type MetaProfile } from '../game/logic/metaStore';
 import { IconCredit, IconDownload, IconTrophy, IconUpload } from './Icons';
 
-type DossierSubTab = 'milestones' | 'codex' | 'saves';
+type DossierSubTab = 'milestones' | 'codex' | 'records' | 'guide' | 'saves';
 type MilestoneFilter = 'all' | 'claimable' | 'active' | 'claimed';
 
 interface DossierPanelProps {
@@ -127,6 +134,10 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
       ? `${Math.floor(playTimeMin / 60)} 小時 ${playTimeMin % 60} 分`
       : `${playTimeMin} 分 ${(profile.lifetimeStats.playTimeSec ?? 0) % 60} 秒`;
 
+  const regionRecords = useMemo(() => buildRegionRecords(profile), [profile]);
+  const weaponKillBoard = useMemo(() => buildWeaponKillBoard(profile, 5), [profile]);
+  const fastestClear = useMemo(() => getFastestClear(profile), [profile]);
+
   const milestones = useMemo(() => evaluateMilestones(profile), [profile]);
   const completedCount = useMemo(() => milestones.filter((m) => m.completed).length, [milestones]);
   const claimableList = useMemo(() => milestones.filter((m) => m.claimable), [milestones]);
@@ -224,6 +235,12 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
           </SubTabBtn>
           <SubTabBtn active={subTab === 'codex'} onClick={() => setSubTab('codex')}>
             <span>敵情圖鑑 ({INFECTED_CODEX.length + bossCodex.length})</span>
+          </SubTabBtn>
+          <SubTabBtn active={subTab === 'records'} onClick={() => setSubTab('records')}>
+            <span>本地戰績榜</span>
+          </SubTabBtn>
+          <SubTabBtn active={subTab === 'guide'} onClick={() => setSubTab('guide')}>
+            <span>攻略分檔</span>
           </SubTabBtn>
           <SubTabBtn active={subTab === 'saves'} onClick={() => setSubTab('saves')}>
             <span>生涯與存檔</span>
@@ -576,7 +593,161 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
         </div>
       )}
 
-      {/* ==================== 子頁籤 C：生涯統計與存檔管理 ==================== */}
+      {/* ==================== 子頁籤 C：本地戰績榜（GDD 12.1.1 離線替代） ==================== */}
+      {subTab === 'records' && (
+        <div className="flex flex-col gap-5">
+          <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <StatCard label="歷史最高尸潮" value={`第 ${profile.lifetimeStats.highestWave} 波`} />
+            <StatCard
+              label="最快通關"
+              value={fastestClear ? `${fastestClear.regionName} · ${formatRecordDuration(fastestClear.seconds)}` : '尚未通關'}
+            />
+            <StatCard label="累計擊殺" value={profile.lifetimeStats.totalKills.toLocaleString()} />
+            <StatCard label="累計傷害" value={profile.lifetimeStats.totalDamageDealt.toLocaleString()} />
+            <StatCard label="已壓制戰區" value={`${regionRecords.filter((r) => r.cleared).length} / ${regionRecords.length}`} />
+            <StatCard label="最高單局連殺" value={`${profile.lifetimeStats.maxKillStreak} 連殺`} />
+            <StatCard label="總出擊次數" value={profile.lifetimeStats.runs.toLocaleString()} />
+            <StatCard label="累計討伐首領" value={profile.lifetimeStats.bossesKilled.toLocaleString()} />
+          </section>
+
+          <section className="bg-[#0c1118] border border-slate-800 p-4 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-100">八大戰區個人最佳</h3>
+              <span className="text-[11px] font-mono text-slate-500">本地存檔 · 離線榜</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {regionRecords.map((r) => (
+                <div
+                  key={r.regionId}
+                  className={`border p-2.5 flex items-center justify-between gap-3 ${
+                    r.cleared ? 'bg-[#111a14] border-lime-800/60' : 'bg-[#11161d] border-slate-800'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
+                      <span className="font-mono text-[10px] text-slate-500">#{r.index}</span>
+                      <span className="truncate">{r.regionName}</span>
+                      {r.cleared && (
+                        <span className="px-1 py-0.2 text-[9px] font-sans font-bold bg-lime-950/70 border border-lime-600/60 text-lime-300 shrink-0">
+                          已壓制
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono tabular-nums">
+                      最佳波次 {r.bestWave}/{r.targetWaves}
+                      {' · '}
+                      最快通關 {r.bestClearSec !== null ? formatRecordDuration(r.bestClearSec) : '—'}
+                    </div>
+                  </div>
+                  <div className="font-mono tabular-nums text-lg font-black text-amber-300 shrink-0">
+                    W{r.bestWave}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="bg-[#0c1118] border border-slate-800 p-4 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-100">兵器擊殺榜 TOP 5</h3>
+              <span className="text-[11px] font-mono text-slate-500">依生涯擊殺數排序</span>
+            </div>
+            {weaponKillBoard.length === 0 ? (
+              <p className="text-xs text-slate-400">尚無兵器擊殺紀錄，完成一場戰鬥後自動上榜。</p>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {weaponKillBoard.map((w, idx) => {
+                  const maxKills = Math.max(1, weaponKillBoard[0].kills);
+                  return (
+                    <div key={w.weaponId} className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                      <span className="w-5 text-slate-500">#{idx + 1}</span>
+                      <span className="w-28 sm:w-36 truncate font-sans font-semibold" style={{ color: RARITY_COLOR[w.rarity] }}>
+                        {w.name}
+                      </span>
+                      <div className="flex-1 h-1.5 bg-slate-900 overflow-hidden">
+                        <div
+                          className="h-full"
+                          style={{
+                            width: `${(w.kills / maxKills) * 100}%`,
+                            backgroundColor: RARITY_COLOR[w.rarity],
+                          }}
+                        />
+                      </div>
+                      <span className="w-20 text-right text-slate-200">{w.kills.toLocaleString()} 殺</span>
+                      <span className="w-24 text-right text-amber-300 hidden sm:inline">{w.damage.toLocaleString()} 傷害</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* ==================== 子頁籤 D：攻略分檔（GDD 4.7.2 & 11.11.1，唯讀） ==================== */}
+      {subTab === 'guide' && (
+        <div className="flex flex-col gap-4">
+          <div className="bg-[#0b1118] border border-sky-800/60 p-3 text-[11px] text-slate-400 leading-relaxed">
+            {GUIDE_SOURCE_NOTE}
+          </div>
+          <section className="bg-[#0c1118] border border-slate-800 p-3.5 flex flex-col gap-2">
+            <h3 className="text-sm font-bold text-slate-100">技能樹推薦加點順序（GDD 11.11.1）</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {RECOMMENDED_SKILL_TREE_ORDER.map((step, idx) => (
+                <React.Fragment key={step}>
+                  <span className="px-2 py-1 bg-[#121a24] border border-slate-700 text-[11px] text-slate-200">
+                    <b className="font-mono text-amber-300 mr-1">{idx + 1}</b>
+                    {step}
+                  </span>
+                  {idx < RECOMMENDED_SKILL_TREE_ORDER.length - 1 && (
+                    <span className="text-slate-500 text-xs">→</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </section>
+          {UPGRADE_GUIDE_TIERS.map((tier) => (
+            <section key={tier.id} className="bg-[#0c1118] border border-slate-800 p-3.5 flex flex-col gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-bold" style={{ color: tier.color }}>
+                  {tier.label}
+                  <span className="text-slate-400 font-normal text-[11px] ml-2">共 {tier.entries.length} 項</span>
+                </h3>
+                <span className="text-[11px] text-slate-400">{tier.summary}</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                {tier.entries.map((entry, idx) => (
+                  <div
+                    key={`${tier.id}-${idx}`}
+                    className="bg-[#10161f] border border-slate-800/90 px-2.5 py-2 flex flex-col gap-0.5"
+                    style={{ borderLeft: `2px solid ${tier.color}` }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-100">
+                        {entry.name}
+                        <span className="font-mono text-[10px] text-slate-500 font-normal ml-1.5">
+                          {entry.sourceName}
+                        </span>
+                      </span>
+                      <span className="text-[9px] font-mono px-1 py-0.2 border border-slate-700 text-slate-400 shrink-0">
+                        {entry.category}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-snug">
+                      {entry.reason}
+                      {entry.pending && (
+                        <span className="ml-1 text-amber-300 font-mono">〔待補〕</span>
+                      )}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* ==================== 子頁籤 E：生涯統計與存檔管理 ==================== */}
       {subTab === 'saves' && (
         <div className="flex flex-col gap-5">
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

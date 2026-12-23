@@ -8,6 +8,9 @@ export class SoundSynth {
   private ctx: AudioContext | null = null;
   private muted = false;
   private disposed = false;
+  /** GDD 11.10.2 主音量 0.0–1.0 */
+  private masterVolume = 1;
+  private masterGain: GainNode | null = null;
   private lastPlayedMs: Record<string, number> = {};
 
   private ensureContext(): AudioContext | null {
@@ -18,10 +21,27 @@ export class SoundSynth {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (Ctx) this.ctx = new Ctx();
     }
+    if (this.ctx && !this.masterGain) {
+      // 主音量匯流節點：所有音效統一經過此增益
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.masterVolume;
+      this.masterGain.connect(this.ctx.destination);
+    }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  public setMasterVolume(v: number) {
+    this.masterVolume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.masterVolume;
+    }
+  }
+
+  public getMasterVolume(): number {
+    return this.masterVolume;
   }
 
   private throttle(tag: string, minGapMs: number): boolean {
@@ -70,7 +90,7 @@ export class SoundSynth {
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterGain ?? ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }

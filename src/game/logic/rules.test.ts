@@ -41,6 +41,9 @@ import {
 } from './metaStore';
 import { evaluateMilestones, MILESTONES, MILESTONE_MAP } from '../data/milestones';
 import { evaluateLoadout } from './loadoutAdvisor';
+import { buildRegionRecords, buildWeaponKillBoard, formatRecordDuration, getFastestClear } from './leaderboard';
+import { GUIDE_SOURCE_NOTE, RECOMMENDED_SKILL_TREE_ORDER, UPGRADE_GUIDE_TIERS } from '../data/guides';
+import { clampSandboxWave, SANDBOX_WAVE_MAX, SANDBOX_WAVE_MIN } from './sandboxRules';
 import { SpatialHashGrid } from './spatialGrid';
 import { generateDailyContracts, getNextStreakTier, getTodayDateKey, isPreviousDateKey } from '../data/dailyContracts';
 import {
@@ -647,6 +650,7 @@ test('Daily contracts generate deterministically and recordRunMasteryAndContract
       damageDealt: 50000,
       victory: true,
       weaponTelemetry: [{ weaponId: 'standard_blade', damage: 30000, kills: 250 }],
+      playTimeSec: 3000,
     },
     day,
   );
@@ -1884,4 +1888,157 @@ test('Round18: streak date continuity is DST-safe across month/year boundaries',
   assert.equal(isPreviousDateKey('2026-03-09', '2026-03-08'), false);
   assert.equal(isPreviousDateKey('2026-03-07', '2026-03-09'), false);
   assert.equal(isPreviousDateKey('bad', '2026-03-09'), false);
+});
+
+
+// ==================== Round 18B (v1.9.0) ====================
+
+test('Round18B: daily playtime contract tracks playTimeSec and is claimable at 45 minutes', () => {
+  // 找出今日合約包含時長型合約的日期鍵（確定性生成，往前掃描）
+  let dateKey = '2026-01-01';
+  let found = false;
+  for (let i = 0; i < 400; i++) {
+    const d = new Date(Date.UTC(2026, 0, 1 + i));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    if (generateDailyContracts(key).some((c) => c.id === 'dc_playtime_45m')) {
+      dateKey = key;
+      found = true;
+      break;
+    }
+  }
+  assert.equal(found, true);
+  const def = generateDailyContracts(dateKey).find((c) => c.id === 'dc_playtime_45m');
+  assert.ok(def);
+  assert.equal(def!.metric, 'playtime');
+  assert.equal(def!.target, 2700);
+
+  const base = createInitialProfile();
+  let p = recordRunMasteryAndContracts(
+    { ...base, dailyContracts: { dateKey, progress: {}, claimedIds: [] } },
+    {
+      kills: 1,
+      elitesKilled: 0,
+      bossesKilled: 0,
+      maxKillStreak: 1,
+      damageDealt: 100,
+      victory: false,
+      weaponTelemetry: [],
+      playTimeSec: 1800,
+      countsAsRun: true,
+    },
+    dateKey,
+  );
+  assert.equal(p.dailyContracts.progress.playtime, 1800);
+  // 未達 2700 不能領
+  assert.equal(claimDailyContract({ ...p, credits: 100 }, 'dc_playtime_45m', dateKey).ok, false);
+
+  // 續戰二次結算（countsAsRun=false）仍累加遊玩時長
+  p = recordRunMasteryAndContracts(p, {
+    kills: 0,
+    elitesKilled: 0,
+    bossesKilled: 0,
+    maxKillStreak: 0,
+    damageDealt: 0,
+    victory: false,
+    weaponTelemetry: [],
+    playTimeSec: 900,
+    countsAsRun: false,
+  }, dateKey);
+  assert.equal(p.dailyContracts.progress.playtime, 2700);
+  const claimed = claimDailyContract(p, 'dc_playtime_45m', dateKey);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.profile.credits, p.credits + def!.rewardCR);
+  assert.ok(claimed.profile.dailyContracts.claimedIds.includes('dc_playtime_45m'));
+});
+
+test('Round18B: local leaderboard aggregates region clears, fastest time and weapon kill board', () => {
+  const base = createInitialProfile();
+  const profile: MetaProfile = {
+    ...base,
+    clearedRegions: ['outskirts_line', 'overpass_ruins'],
+    regionBestWave: { outskirts_line: 12, overpass_ruins: 8, unknown_zone: 99 },
+    regionBestClearSec: { outskirts_line: 392, overpass_ruins: 125, unknown_zone: 5 },
+    weaponMastery: {
+      standard_blade: { totalDamage: 1000, totalKills: 30, runsUsed: 3 },
+      rail_bow: { totalDamage: 5000, totalKills: 50, runsUsed: 2 },
+      shard_knife: { totalDamage: 5000, totalKills: 50, runsUsed: 1 },
+      unknown_weapon: { totalDamage: 99999, totalKills: 9999, runsUsed: 9 },
+    },
+  };
+  const regions = buildRegionRecords(profile);
+  assert.equal(regions.length, REGIONS.length);
+  assert.equal(regions[0].regionId, REGIONS[0].id);
+  const outskirts = regions.find((r) => r.regionId === 'outskirts_line')!;
+  assert.equal(outskirts.cleared, true);
+  assert.equal(outskirts.bestWave, 12);
+  assert.equal(outskirts.bestClearSec, 392);
+  // 未通關且無最快時間
+  const untouched = regions.find((r) => !['outskirts_line', 'overpass_ruins'].includes(r.regionId))!;
+  assert.equal(untouched.cleared, false);
+  assert.equal(untouched.bestClearSec, null);
+
+  const fastest = getFastestClear(profile);
+  assert.ok(fastest);
+  assert.equal(fastest!.regionId, 'overpass_ruins');
+  assert.equal(fastest!.seconds, 125);
+  assert.equal(formatRecordDuration(125), '2:05');
+  assert.equal(formatRecordDuration(3725), '1:02:05');
+  assert.equal(formatRecordDuration(-3), '0:00');
+
+  const board = buildWeaponKillBoard(profile, 3);
+  assert.equal(board.length, 3);
+  assert.equal(board[0].weaponId, 'rail_bow'); // 50 殺、5000 傷害，同分依 weaponId 原順序 rail_bow 在前
+  assert.equal(board.some((w) => w.weaponId === 'unknown_weapon'), false);
+  assert.equal(buildWeaponKillBoard(profile, 0).length, 0);
+
+  // 空存檔友善
+  assert.equal(getFastestClear(base), null);
+  assert.deepEqual(buildWeaponKillBoard(base), []);
+});
+
+test('Round18B: guide tiers mirror GDD 4.7.2 counts and flag pending values', () => {
+  const byId = Object.fromEntries(UPGRADE_GUIDE_TIERS.map((t) => [t.id, t]));
+  assert.equal(byId.S.entries.length, 11);
+  assert.equal(byId.A.entries.length, 4);
+  assert.equal(byId.B.entries.length, 4);
+  assert.equal(byId.C.entries.length, 10);
+  assert.equal(byId.A.entries.filter((e) => e.pending).length, 1);
+  assert.match(byId.A.entries.find((e) => e.pending)!.name, /風險狂熱/);
+  assert.equal(RECOMMENDED_SKILL_TREE_ORDER.length, 6);
+  assert.match(RECOMMENDED_SKILL_TREE_ORDER[0], /Damage/);
+  assert.match(GUIDE_SOURCE_NOTE, /待補/);
+});
+
+test('Round18B: sandbox wave clamps to GDD 11.9.1 range 1-500', () => {
+  assert.equal(SANDBOX_WAVE_MIN, 1);
+  assert.equal(SANDBOX_WAVE_MAX, 500);
+  assert.equal(clampSandboxWave(0), 1);
+  assert.equal(clampSandboxWave(-20), 1);
+  assert.equal(clampSandboxWave(501), 500);
+  assert.equal(clampSandboxWave(250.9), 250);
+  assert.equal(clampSandboxWave('123'), 123);
+  assert.equal(clampSandboxWave('abc'), 1);
+  assert.equal(clampSandboxWave(Number.NaN), 1);
+});
+
+test('Round18B: profile sanitize handles master volume and best clear records', () => {
+  const base = createInitialProfile();
+  const hi = importProfileJson(
+    JSON.stringify({ ...base, masterVolume: 7, regionBestClearSec: { outskirts_line: 180, bogus_region: 50 } }),
+  );
+  assert.equal(hi.ok, true);
+  assert.equal(hi.profile!.masterVolume, 1);
+  assert.deepEqual(hi.profile!.regionBestClearSec, { outskirts_line: 180 });
+
+  const lo = importProfileJson(JSON.stringify({ ...base, masterVolume: -2 }));
+  assert.equal(lo.ok, true);
+  assert.equal(lo.profile!.masterVolume, 0);
+
+  const normal = importProfileJson(JSON.stringify({ ...base, masterVolume: 0.35 }));
+  assert.equal(normal.ok, true);
+  assert.equal(normal.profile!.masterVolume, 0.35);
+
+  const missing = importProfileJson(JSON.stringify({ ...base, masterVolume: 'oops' }));
+  assert.equal(missing.ok, true);
+  assert.equal(missing.profile!.masterVolume, 1);
 });

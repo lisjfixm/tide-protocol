@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { CLASS_MAP } from '../game/data/equipment';
 import { DIFFICULTIES, REGION_MAP } from '../game/data/regions';
 import { CHALLENGE_MAP } from '../game/data/challenges';
+import { clampSandboxWave, SANDBOX_WAVE_MAX } from '../game/logic/sandboxRules';
 import { ELEMENT_LABEL, RARITY_COLOR, type RunStatsSnapshot } from '../game/data/types';
 import type { EnemyArchetype } from '../game/engine/models';
 import { WEAPON_MAP } from '../game/data/weapons';
@@ -77,6 +78,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
 }) => {
   const [ghostHp, setGhostHp] = useState(snapshot.hp);
   const [showStatsDrawer, setShowStatsDrawer] = useState(false);
+  const [sandboxWaveInput, setSandboxWaveInput] = useState('');
 
   // 離開 playing（暫停／結算／重開）後收回詳細抽屜，避免返回戰鬥時自動復開
   useEffect(() => {
@@ -674,6 +676,34 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+          {/* GDD 11.9.1 Final Swarm Wave 1–500 自訂波次 */}
+          <div className="flex items-center gap-1">
+            <input
+              type="number"
+              min={1}
+              max={SANDBOX_WAVE_MAX}
+              step={1}
+              inputMode="numeric"
+              value={sandboxWaveInput}
+              onChange={(e) => setSandboxWaveInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.code === 'Enter') {
+                  e.preventDefault();
+                  onSandboxSetWave?.(clampSandboxWave(sandboxWaveInput || 1));
+                }
+              }}
+              placeholder={`自訂 1–${SANDBOX_WAVE_MAX}`}
+              aria-label={`自訂模擬波次 1 至 ${SANDBOX_WAVE_MAX}`}
+              className="flex-1 min-w-0 px-1.5 py-0.5 bg-[#0b1119] border border-slate-700 text-[10px] font-mono text-slate-200 placeholder:text-slate-600"
+            />
+            <button
+              type="button"
+              onClick={() => onSandboxSetWave?.(clampSandboxWave(sandboxWaveInput || 1))}
+              className="px-2 py-0.5 bg-cyan-700 hover:bg-cyan-600 border border-cyan-500/70 text-[10px] font-semibold text-cyan-50 cursor-pointer"
+            >
+              套用波次
+            </button>
           </div>
         </div>
       )}

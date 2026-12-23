@@ -68,6 +68,8 @@ export interface MetaProfile {
   activeClassId: string;
   clearedRegions: string[];
   regionBestWave: Record<string, number>;
+  /** 本地戰績榜：各區域最快通關秒數（僅計非無盡通關） */
+  regionBestClearSec: Record<string, number>;
   claimedMilestoneIds: string[];
   loadoutPresets: (LoadoutPreset | null)[];
   recentRuns: RunHistoryEntry[];
@@ -95,6 +97,8 @@ export interface MetaProfile {
   touchControls: boolean | null;
   /** GDD 11.10.1 鏡頭視野 FOV（50–110） */
   fieldOfView: number;
+  /** GDD 11.10.2 主音量（0.0–1.0） */
+  masterVolume: number;
   lifetimeStats: {
     runs: number;
     victories: number;
@@ -155,6 +159,7 @@ export function createInitialProfile(): MetaProfile {
     activeClassId: 'scavenger',
     clearedRegions: [],
     regionBestWave: {},
+    regionBestClearSec: {},
     claimedMilestoneIds: [],
     loadoutPresets: [null, null, null],
     recentRuns: [],
@@ -179,6 +184,7 @@ export function createInitialProfile(): MetaProfile {
     seenFieldTips: false,
     touchControls: null,
     fieldOfView: 52,
+    masterVolume: 1,
     lifetimeStats: {
       runs: 0,
       victories: 0,
@@ -310,6 +316,7 @@ const CONTRACT_METRICS: ReadonlySet<DailyContractMetric> = new Set([
   'streak',
   'damage',
   'runs',
+  'playtime',
 ]);
 
 function sanitizeProgress(raw: unknown): Record<string, number> {
@@ -468,6 +475,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     highDetailVista: Boolean(parsed.highDetailVista ?? base.highDetailVista),
     claimedMilestoneIds: sanitizeIdList(parsed.claimedMilestoneIds, MILESTONE_MAP),
     regionBestWave: sanitizeBestWave(parsed.regionBestWave),
+    regionBestClearSec: sanitizeBestWave(parsed.regionBestClearSec),
     clearedRegions: sanitizeIdList(parsed.clearedRegions, REGION_MAP),
     showDamageNumbers: Boolean(parsed.showDamageNumbers ?? base.showDamageNumbers),
     showRadar: Boolean(parsed.showRadar ?? base.showRadar),
@@ -476,6 +484,9 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     fieldOfView: Number.isFinite(Number(parsed.fieldOfView))
       ? Math.max(50, Math.min(110, Math.round(Number(parsed.fieldOfView))))
       : base.fieldOfView,
+    masterVolume: Number.isFinite(Number(parsed.masterVolume))
+      ? Math.max(0, Math.min(1, Number(parsed.masterVolume)))
+      : base.masterVolume,
     ownedChests: {
       ...base.ownedChests,
       ...Object.fromEntries(
@@ -1065,6 +1076,8 @@ export function recordRunMasteryAndContracts(
     damageDealt: number;
     victory: boolean;
     weaponTelemetry: WeaponTelemetryItem[];
+    /** GDD 11.7.1 遊玩時長型合約：本段結算新增遊玩秒數 */
+    playTimeSec?: number;
     /** 續戰二次結算不重複計入出戰次數（擊殺／傷害已歸零） */
     countsAsRun?: boolean;
   },
@@ -1103,6 +1116,7 @@ export function recordRunMasteryAndContracts(
   nextProg.streak = Math.max(nextProg.streak ?? 0, finiteInt(params.maxKillStreak));
   nextProg.damage = finiteInt((nextProg.damage ?? 0) + params.damageDealt);
   nextProg.runs = finiteInt((nextProg.runs ?? 0) + (countsAsRun ? 1 : 0));
+  nextProg.playtime = finiteInt((nextProg.playtime ?? 0) + finiteInt(params.playTimeSec));
 
   return {
     ...profile,
