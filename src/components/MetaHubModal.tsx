@@ -185,7 +185,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
         )}
 
         {/* 主內容捲動工作區 */}
-        <div className="flex-1 overflow-y-auto tactical-scroll p-4 sm:p-5">
+        <div key={tab} className="tab-content-enter flex-1 overflow-y-auto tactical-scroll p-4 sm:p-5">
           {tab === 'regions' && (
             <RegionSelectPanel
               profile={profile}

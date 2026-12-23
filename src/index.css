@@ -331,6 +331,91 @@
   animation: metric-tile-rise 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* ==================== 第十一輪：GUI 動畫（分頁切換／進度條流光／雷達／標題選單） ==================== */
+
+/* 分頁 / 子頁籤內容切換：淡入＋微上浮 */
+@keyframes tab-fade-slide {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* 進度條流光：斜向高光由左掃到右 */
+@keyframes bar-sheen-move {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(340%) skewX(-18deg); }
+}
+
+/* 低結構值卡片：紅色邊框光暈脈動 */
+@keyframes low-hp-card-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 0 12px rgba(220, 38, 38, 0.25); }
+  50% { box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.65), 0 0 22px rgba(220, 38, 38, 0.55); }
+}
+
+/* 戰術雷達掃描線：繞玩家位點緩慢旋轉 */
+@keyframes radar-sweep-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* 雷達 BOSS 標籤：紅色警示閃爍 */
+@keyframes radar-boss-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* 標題畫面左欄：逐項上浮進場 */
+@keyframes ui-rise-in {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* 標題徽章：琥珀色輝光呼吸 */
+@keyframes title-emblem-glow {
+  0%, 100% { filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.12)); }
+  50% { filter: drop-shadow(0 0 26px rgba(245, 158, 11, 0.38)); }
+}
+
+.tab-content-enter {
+  animation: tab-fade-slide 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* 與 card-lift 並用時採 backwards 填充：動畫結束後交回 hover transform，不被 fill 覆寫 */
+.card-deal-in {
+  animation: card-deal-enter 0.26s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.bar-sheen {
+  overflow: hidden;
+}
+.bar-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 36%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0));
+  animation: bar-sheen-move 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.low-hp-card {
+  animation: low-hp-card-pulse 1.1s ease-in-out infinite;
+}
+.radar-sweep {
+  animation: radar-sweep-spin 4.5s linear infinite;
+}
+.radar-boss-blink {
+  animation: radar-boss-blink 0.9s ease-in-out infinite;
+}
+.ui-stagger > * {
+  animation: ui-rise-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ui-stagger > *:nth-child(1) { animation-delay: 0.02s; }
+.ui-stagger > *:nth-child(2) { animation-delay: 0.09s; }
+.ui-stagger > *:nth-child(3) { animation-delay: 0.16s; }
+.ui-stagger > *:nth-child(4) { animation-delay: 0.23s; }
+.ui-stagger > *:nth-child(5) { animation-delay: 0.3s; }
+.ui-stagger > *:nth-child(6) { animation-delay: 0.37s; }
+.title-emblem-glow {
+  animation: title-emblem-glow 3.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-crate-decrypt,
   .animate-loot-reveal,
@@ -359,8 +444,19 @@
   .hit-edge-flash,
   .wave-banner-pop,
   .pod-bar-glow,
-  .metric-tile-rise {
+  .metric-tile-rise,
+  .tab-content-enter,
+  .card-deal-in,
+  .bar-sheen::after,
+  .low-hp-card,
+  .radar-sweep,
+  .radar-boss-blink,
+  .ui-stagger > *,
+  .title-emblem-glow {
     animation: none;
     transition: none;
+  }
+  .bar-sheen::after {
+    display: none;
   }
 }

@@ -209,7 +209,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
 
       {/* 左上角：結構值條、數據緩存條與職業技能 */}
       <div className="fixed top-3 left-3 sm:top-4 sm:left-4 w-[184px] sm:w-[274px] flex flex-col gap-1.5 sm:gap-2">
-        <div className="bg-[#0e1217]/88 border border-slate-700/75 px-2.5 py-2 sm:px-3.5 sm:py-2.5 shadow-lg">
+        <div className={`bg-[#0e1217]/88 border border-slate-700/75 px-2.5 py-2 sm:px-3.5 sm:py-2.5 shadow-lg ${lowHp ? 'low-hp-card' : ''}`}>
           <div className="flex items-baseline justify-between mb-1">
             <span className="text-[10px] sm:text-[11px] font-medium tracking-wider text-slate-400">結構值</span>
             <span className="font-mono tabular-nums text-sm sm:text-lg font-bold text-slate-100 leading-none">
@@ -243,11 +243,12 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
               {snapshot.xp}/{snapshot.xpToNext}
             </span>
           </div>
-          <div className="mt-1 h-1.5 bg-slate-900 overflow-hidden">
+          <div className="relative mt-1 h-1.5 bg-slate-900 overflow-hidden">
             <div
               className="h-full bg-sky-400 transition-[width] duration-150"
               style={{ width: `${xpPct}%` }}
             />
+            <div className="bar-sheen pointer-events-none absolute inset-0" />
           </div>
         </div>
 
@@ -386,7 +387,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                 {snapshot.bossActive.hp} / {snapshot.bossActive.maxHp}
               </span>
             </div>
-            <div className="h-2 bg-slate-950 overflow-hidden">
+            <div className="relative h-2 bg-slate-950 overflow-hidden">
               <div
                 className="h-full transition-[width] duration-100"
                 style={{
@@ -394,6 +395,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
                   backgroundColor: snapshot.bossActive.enraged ? '#f97316' : '#dc2626',
                 }}
               />
+              <div className="bar-sheen pointer-events-none absolute inset-0" />
             </div>
           </div>
         )}

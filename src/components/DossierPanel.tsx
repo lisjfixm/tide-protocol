@@ -260,6 +260,8 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
         )}
       </div>
 
+      {/* 子頁籤內容統一淡入上浮（key 切換重掛觸發） */}
+      <div key={subTab} className="tab-content-enter flex flex-col gap-3.5">
       {/* ==================== 子頁籤 A：96 項戰術里程碑 ==================== */}
       {subTab === 'milestones' && (
         <div className="flex flex-col gap-3.5">
@@ -973,6 +975,7 @@ export const DossierPanel: React.FC<DossierPanelProps> = ({
           </section>
         </div>
       )}
+      </div>
     </div>
   );
 };

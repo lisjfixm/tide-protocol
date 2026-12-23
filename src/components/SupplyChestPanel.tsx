@@ -570,7 +570,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
           <span className="text-[11px] text-slate-500">點擊切換上方解碼艙目標</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          {CHEST_ORDER.map((tier) => {
+          {CHEST_ORDER.map((tier, idx) => {
             const c = SUPPLY_CHESTS[tier] ?? SUPPLY_CHESTS.common;
             const owned = profile.ownedChests[tier] ?? 0;
             const active = tier === selectedTier;
@@ -588,7 +588,8 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
                   setLatestEntry(null);
                   setFeedbackMsg(null);
                 }}
-                className={`card-lift relative p-3 border text-left flex flex-col items-center gap-2 transition-colors ${
+                style={{ animationDelay: `${idx * 45}ms` }}
+                className={`card-deal-in card-lift relative p-3 border text-left flex flex-col items-center gap-2 transition-colors ${
                   decrypting ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                 } ${
                   active
@@ -630,7 +631,7 @@ export const SupplyChestPanel: React.FC<SupplyChestPanelProps> = ({
               return (
                 <div
                   key={item.key}
-                  className="relative bg-[#10161e] border border-slate-800 px-3 py-2 flex items-center justify-between gap-2"
+                  className="toast-rise relative bg-[#10161e] border border-slate-800 px-3 py-2 flex items-center justify-between gap-2"
                 >
                   <div
                     className="absolute top-0 left-0 right-0 h-[2px]"

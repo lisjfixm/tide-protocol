@@ -57,7 +57,7 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
         <span className="flex items-center gap-1">
           <span>RADAR</span>
           {hasBoss && (
-            <span className="px-1 bg-red-950/90 border border-red-500/70 text-red-300 font-bold">
+            <span className="radar-boss-blink px-1 bg-red-950/90 border border-red-500/70 text-red-300 font-bold">
               BOSS
             </span>
           )}
@@ -157,6 +157,20 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
           }
           return <circle key={idx} cx={ex} cy={ey} r={1.1} fill="#38bdf8" fillOpacity="0.65" />;
         })}
+
+        {/* 雷達掃描線：繞玩家位點緩慢旋轉（純裝飾，不影響任何數據） */}
+        <g className="radar-sweep" style={{ transformOrigin: `${px}px ${py}px` }}>
+          <line
+            x1={px}
+            y1={py}
+            x2={px + 30}
+            y2={py}
+            stroke="rgba(56,189,248,0.55)"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+          <circle cx={px + 30} cy={py} r="1.1" fill="rgba(125,211,252,0.9)" />
+        </g>
 
         {/* 玩家朝向 60° 戰術掃描扇區與中心定位點 */}
         <path

@@ -69,8 +69,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       />
 
       <div className="relative z-10 flex-1 flex items-center px-5 sm:px-8 md:px-14 lg:px-16 overflow-y-auto py-4">
-        <div className="w-full max-w-[390px] sm:max-w-[430px] pointer-events-auto flex flex-col gap-4 sm:gap-5">
-          <TitleEmblemSvg className="w-[260px] sm:w-[340px] max-w-full h-auto" />
+        <div className="ui-stagger w-full max-w-[390px] sm:max-w-[430px] pointer-events-auto flex flex-col gap-4 sm:gap-5">
+          <TitleEmblemSvg className="title-emblem-glow w-[260px] sm:w-[340px] max-w-full h-auto" />
 
           <div className="flex flex-col gap-2 border-y border-slate-700/60 py-3 sm:py-3.5">
             <div className="flex items-baseline justify-between text-xs sm:text-sm">
@@ -104,7 +104,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               type="button"
               data-start="true"
               onClick={onStart}
-              className="tactical-cut w-full py-3 sm:py-3.5 px-6 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-[#0d1014] font-bold text-sm sm:text-base tracking-widest transition-colors cursor-pointer flex items-center justify-center gap-3 shadow-[0_6px_24px_rgba(217,119,6,0.28)]"
+              className="btn-tactile tactical-cut w-full py-3 sm:py-3.5 px-6 bg-[#d97706] hover:bg-[#ea8c1a] active:bg-[#b45309] text-[#0d1014] font-bold text-sm sm:text-base tracking-widest transition-colors cursor-pointer flex items-center justify-center gap-3 shadow-[0_6px_24px_rgba(217,119,6,0.28)]"
             >
               <span>開始部署</span>
               <span className="hidden sm:inline font-mono text-xs opacity-75">[ENTER]</span>
@@ -114,7 +114,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 type="button"
                 data-testid="start-sandbox-btn"
                 onClick={onStartSandbox}
-                className="w-full py-2 px-4 bg-[#10202b]/95 hover:bg-[#173040] border border-cyan-500/70 text-cyan-200 font-semibold text-xs tracking-wider transition-colors cursor-pointer"
+                className="btn-tactile w-full py-2 px-4 bg-[#10202b]/95 hover:bg-[#173040] border border-cyan-500/70 text-cyan-200 font-semibold text-xs tracking-wider transition-colors cursor-pointer"
               >
                 進入戰術模擬場（自由刷怪與 DPS 實測）
               </button>
@@ -124,7 +124,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeta('regions')}
-                className="py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-tactile py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconMap className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>區域與難度</span>
@@ -132,7 +132,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeta('arsenal')}
-                className="py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-tactile py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconWeapon className="w-4 h-4 text-sky-400 shrink-0" />
                 <span>軍械與裝備</span>
@@ -140,7 +140,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeta('tree')}
-                className="py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-tactile py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconTree className="w-4 h-4 text-lime-400 shrink-0" />
                 <span>長期強化樹</span>
@@ -148,7 +148,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeta('chests')}
-                className="py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-tactile py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconChest className="w-4 h-4 text-amber-300 shrink-0" />
                 <span>補給箱 ({totalChests})</span>
@@ -156,7 +156,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenMeta('dossier')}
-                className="col-span-2 py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                className="btn-tactile col-span-2 py-2.5 px-3 sm:px-4 bg-[#151a21]/95 hover:bg-[#1e2630] border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <IconDossier className="w-4 h-4 text-violet-400 shrink-0" />
                 <span>戰術檔案與里程碑</span>
@@ -172,7 +172,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               type="button"
               data-testid="toggle-vista-detail"
               onClick={onToggleVistaDetail}
-              className={`w-full py-2 px-3.5 border text-xs font-medium transition-colors cursor-pointer flex items-center justify-between ${
+              className={`btn-tactile w-full py-2 px-3.5 border text-xs font-medium transition-colors cursor-pointer flex items-center justify-between ${
                 profile.highDetailVista
                   ? 'bg-[#1a1518]/92 hover:bg-[#251b1f] border-red-700/70 text-slate-100'
                   : 'bg-[#12161c]/90 hover:bg-[#1a2029] border-slate-700/70 text-slate-400'

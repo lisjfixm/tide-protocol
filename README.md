@@ -1,6 +1,6 @@
 # 潮蝕協議 · Tide Erosion Protocol
 
-殭屍末世屍潮生存動作 RPG 實機原型（v1.9.1）。技術棧：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
+殭屍末世屍潮生存動作 RPG 實機原型（v1.9.2）。技術棧：React 19 + Vite 8 + TypeScript 7 + Three.js 0.187。
 
 ## 設計文件
 
