@@ -183,7 +183,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
       {/* 方向性受擊邊緣微光指示（僅受擊 0.42s 閃現，零遮擋） */}
       {snapshot.hitEdgeSide && snapshot.phase === 'playing' && (
         <div
-          className="fixed inset-0 pointer-events-none"
+          className="hit-edge-flash fixed inset-0 pointer-events-none"
           style={{
             boxShadow:
               snapshot.hitEdgeSide === 'top'
@@ -266,7 +266,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           return (
             <div
               className={`relative overflow-hidden flex items-center justify-between bg-[#0e1217]/88 border px-3 py-1.5 text-xs transition-colors ${
-                skillReady ? 'border-amber-500/75' : 'border-slate-700/70'
+                skillReady ? 'skill-ready-glow border-amber-500/75' : 'border-slate-700/70'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         {/* 連殺動能微徽章（僅 >= 5 連殺時淡入） */}
         {snapshot.killStreak >= 5 && (
           <div className="animate-hud-slide self-start bg-[#1b140c]/92 border border-amber-500/75 px-2.5 py-0.5 text-[11px] font-mono tabular-nums text-amber-300 font-bold">
-            {snapshot.killStreak} 連殺動能
+            <span key={snapshot.killStreak} className="streak-pop">{snapshot.killStreak} 連殺動能</span>
           </div>
         )}
       </div>
@@ -370,8 +370,10 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         {/* 區域首領血條（含狂暴階段與多體聚合標記） */}
         {snapshot.bossActive && (
           <div
-            className={`w-full sm:min-w-[240px] bg-[#160d0f]/92 border px-3.5 py-2 shadow-lg ${
-              snapshot.bossActive.enraged ? 'border-red-500' : 'border-red-700/80'
+            className={`boss-bar-enter w-full sm:min-w-[240px] bg-[#160d0f]/92 border px-3.5 py-2 shadow-lg ${
+              snapshot.bossActive.enraged
+                ? 'boss-enraged-pulse border-red-500'
+                : 'border-red-700/80'
             }`}
           >
             <div className="flex items-baseline justify-between mb-1 gap-2">
@@ -397,7 +399,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         )}
 
         {snapshot.hazardWarning && (
-          <div className="bg-red-950/92 border border-red-500/80 px-3.5 py-1.5 text-xs font-semibold text-red-200 text-center">
+          <div className="hazard-flash bg-red-950/92 border border-red-500/80 px-3.5 py-1.5 text-xs font-semibold text-red-200 text-center">
             {snapshot.hazardWarning}
           </div>
         )}
@@ -431,7 +433,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
           )}
 
         {snapshot.waveBanner && !snapshot.hazardWarning && (
-          <div className="animate-hud-slide bg-[#12171e]/92 border border-amber-500/65 px-3.5 py-1 text-xs font-semibold text-amber-300 tracking-wide">
+          <div key={snapshot.waveBanner} className="wave-banner-pop bg-[#12171e]/92 border border-amber-500/65 px-3.5 py-1 text-xs font-semibold text-amber-300 tracking-wide">
             {snapshot.waveBanner}
           </div>
         )}
@@ -452,7 +454,7 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         )}
 
         {snapshot.activeSupplyPod && snapshot.activeSupplyPod.progress > 0 && (
-          <div className="w-full min-w-[200px] max-w-[260px] bg-[#0c161e]/92 border border-cyan-500/80 px-3 py-1.5 shadow-lg">
+          <div className="pod-bar-glow w-full min-w-[200px] max-w-[260px] bg-[#0c161e]/92 border border-cyan-500/80 px-3 py-1.5 shadow-lg">
             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-cyan-200 mb-1">
               <span className="font-sans font-semibold">佔領空投 · {snapshot.activeSupplyPod.kindLabel}</span>
               <span>{Math.round(snapshot.activeSupplyPod.progress * 100)}%</span>

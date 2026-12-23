@@ -128,12 +128,12 @@ export const StatusModal: React.FC<StatusModalProps> = ({
 
         {/* 本局戰術遙測指標 */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 bg-[#0a0e14] border border-slate-800 p-3.5">
-          <MetricTile label="到達尸潮" value={`${snapshot.wave}/${snapshot.targetWaves}`} />
-          <MetricTile label="擊殺感染者" value={snapshot.kills.toLocaleString()} />
-          <MetricTile label="最高連殺" value={`${snapshot.maxKillStreak}`} />
-          <MetricTile label="造成傷害" value={snapshot.damageDealt.toLocaleString()} />
-          <MetricTile label="承受傷害" value={snapshot.damageTaken.toLocaleString()} />
-          <MetricTile label="精英／首領" value={`${snapshot.elitesKilled} / ${snapshot.bossesKilled}`} />
+          <MetricTile label="到達尸潮" value={`${snapshot.wave}/${snapshot.targetWaves}`} delay={0} />
+          <MetricTile label="擊殺感染者" value={snapshot.kills.toLocaleString()} delay={1} />
+          <MetricTile label="最高連殺" value={`${snapshot.maxKillStreak}`} delay={2} />
+          <MetricTile label="造成傷害" value={snapshot.damageDealt.toLocaleString()} delay={3} />
+          <MetricTile label="承受傷害" value={snapshot.damageTaken.toLocaleString()} delay={4} />
+          <MetricTile label="精英／首領" value={`${snapshot.elitesKilled} / ${snapshot.bossesKilled}`} delay={5} />
           <div className="col-span-2 sm:col-span-3 pt-2 mt-0.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400">
             <span>平均輸出 <b className="text-amber-300">{avgDps.toLocaleString()} DPS</b></span>
             <span>殲滅效率 <b className="text-slate-200">{killsPerMin} 殺/分</b></span>
@@ -395,9 +395,12 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   );
 };
 
-function MetricTile({ label, value }: { label: string; value: string }) {
+function MetricTile({ label, value, delay = 0 }: { label: string; value: string; delay?: number }) {
   return (
-    <div className="flex flex-col">
+    <div
+      className="metric-tile-rise flex flex-col"
+      style={{ animationDelay: `${delay * 45}ms` }}
+    >
       <span className="text-[11px] text-slate-400">{label}</span>
       <span className="font-mono tabular-nums text-base font-bold text-slate-100 mt-0.5">
         {value}

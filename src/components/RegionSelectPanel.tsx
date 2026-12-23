@@ -214,7 +214,7 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          {REGIONS.map((r) => {
+          {REGIONS.map((r, idx) => {
             const active = r.id === selectedRegion.id;
             const cleared = profile.clearedRegions.includes(r.id);
           const nightmareCleared = (profile.lifetimeStats.clearedNightmareRegions ?? []).includes(r.id);
@@ -227,7 +227,8 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
                 aria-pressed={active}
                 data-testid={`region-card-${r.id}`}
                 onClick={() => onSelectRegion(r.id, profile.selectedDifficulty)}
-                className={`relative text-left px-3.5 py-2.5 border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+                style={{ animationDelay: `${idx * 35}ms` }}
+                className={`animate-card-deal relative text-left px-3.5 py-2.5 border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                   active
                     ? 'bg-[#17212e] border-amber-500'
                     : 'bg-[#10161f] border-slate-800/90 hover:border-slate-600 hover:bg-[#141c27]'

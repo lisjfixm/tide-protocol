@@ -152,6 +152,7 @@ interface PickupEntity {
 interface LightningBeam {
   line: THREE.Line;
   life: number;
+  maxLife: number;
 }
 
 interface ShockwaveRing {
@@ -189,6 +190,11 @@ interface SupplyPodEntity {
   rewardKind: 'module' | 'credits' | 'heal';
   kindLabel: string;
   life: number;
+  /** 迫降下落計時（純視覺，落地後歸零） */
+  dropTimer: number;
+  dropDuration: number;
+  /** 落地擠壓回彈計時（純視覺） */
+  landPulse: number;
 }
 
 /** 被動來源（如備用核心反蝕爆發）的遙測桶，避免歸入無關武器 */
@@ -848,7 +854,7 @@ export class TideGameEngine {
     beacon.position.y = 2.6;
     group.add(beacon);
 
-    group.position.set(safe.x, 0, safe.z);
+    group.position.set(safe.x, 9, safe.z);
     this.combatGroup.add(group);
 
     const ring = this.createTelegraphRing(safe.x, safe.z, 3.2, 0x22d3ee);
@@ -868,10 +874,12 @@ export class TideGameEngine {
       rewardKind,
       kindLabel,
       life: 36,
+      dropTimer: 0.55,
+      dropDuration: 0.55,
+      landPulse: 0,
     };
     this.sound.playSupplyDrop();
-    this.particles.burst(safe.x, 0.6, safe.z, 18, 0x22d3ee, 6, 0.2, 0.45, 7);
-    this.waveBanner = `戰術空投落地（${kindLabel}）· 靠近光柱佔領解鎖！`;
+    this.waveBanner = `戰術空投墜落中（${kindLabel}）· 靠近光柱佔領解鎖！`;
     this.waveBannerTimer = 3.0;
   }
 
@@ -1952,10 +1960,28 @@ export class TideGameEngine {
       this.survivor.rightArm.rotation.x = swing * 0.7 + idleArm - kick * 0.24;
       this.survivor.bodyPivot.rotation.x = -kick * 0.045;
 
-      // 發光核心呼吸脈動（背包核心／武器輝光／護目鏡／飾條）
+      // 發光核心呼吸脈動（背包核心／武器輝光／護目鏡／飾條）；低結構值時改為急促心跳感
+      const lowHpPulse = this.hp > 0 && this.hp < this.maxHp * 0.3;
       for (let i = 0; i < this.survivor.coreMats.length; i++) {
         const g = this.survivor.coreMats[i];
-        g.mat.emissiveIntensity = g.base + Math.sin(this.breathClock * g.speed + i * 0.9) * g.amp;
+        g.mat.emissiveIntensity =
+          g.base +
+          Math.sin(this.breathClock * g.speed * (lowHpPulse ? 2.4 : 1) + i * 0.9) *
+            g.amp *
+            (lowHpPulse ? 1.5 : 1);
+      }
+      if (lowHpPulse && Math.random() < dt * 3.5) {
+        this.particles.burst(
+          this.px + (Math.random() - 0.5) * 0.6,
+          0.9 + this.py,
+          this.pz + (Math.random() - 0.5) * 0.6,
+          1,
+          0xef4444,
+          0.9,
+          0.09,
+          0.45,
+          1.5,
+        );
       }
 
       // 短刃斬擊殘影衰減
@@ -2370,10 +2396,10 @@ export class TideGameEngine {
       ];
       const line = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: colorHex }),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 1 }),
       );
       this.combatGroup.add(line);
-      this.beams.push({ line, life: 0.14 });
+      this.beams.push({ line, life: 0.14, maxLife: 0.14 });
 
       prevX = current.x;
       prevZ = current.z;
@@ -2537,6 +2563,10 @@ export class TideGameEngine {
 
     // 破土而出塵埃（純視覺，不影響碰撞與數值）
     this.particles.burst(pos.x, 0.22, pos.z, isElite ? 9 : 5, 0x94a3b8, 2.4, 0.13, 0.3, 7);
+    // 精英出生額外一發琥珀光環，強化威脅辨識
+    if (isElite) {
+      this.spawnShockwave(pos.x, pos.z, 0.3, 2.2, 0xd97706, 0.3);
+    }
   }
 
   private spawnBoss(bossId: string, bossName: string, splitDepth = 0, customPos?: { x: number; z: number }) {
@@ -2895,6 +2925,16 @@ export class TideGameEngine {
         }
       }
 
+      // 冰凍震顫：低溫哆嗦＋偶發霜粒（純姿態，不改數值）
+      if (e.freezeTimer > 0) {
+        e.rig.bodyPivot.rotation.z = Math.sin(this.elapsedSec * 46 + e.id * 2.3) * 0.05;
+        if (Math.random() < dt * 6) {
+          this.particles.burst(e.x, 0.55 + Math.random() * 0.9, e.z, 1, 0x7dd3fc, 0.8, 0.1, 0.35, 2);
+        }
+      } else {
+        e.rig.bodyPivot.rotation.z = 0;
+      }
+
       // 起身縮放僅在過渡期接管；完成後交回受擊擠壓邏輯，避免覆寫 squash
       if (e.spawnTimer < 1) {
         const baseScale =
@@ -3166,6 +3206,7 @@ export class TideGameEngine {
       e.speed *= 1.15;
       this.sound.playBossEnrage();
       this.trauma = Math.min(1, this.trauma + 0.35);
+      this.spawnShockwave(e.x, e.z, 0.7, 5.2, 0xef4444, 0.4);
       this.waveBanner = `首領狂暴 · ${e.bossName ?? '區域首領'} 攻擊節拍大幅提升！`;
       this.waveBannerTimer = 2.6;
       for (const m of e.rig.hitFlashMats) {
@@ -3444,6 +3485,12 @@ export class TideGameEngine {
       }
       p.mesh.position.set(p.x, p.y, p.z);
       if (p.boomerang) p.mesh.rotation.y += dt * 16;
+      // 敵方酸彈自旋＋呼吸縮放（提升來襲投射物的辨識度）
+      if (p.fromEnemy) {
+        p.mesh.rotation.x += dt * 6;
+        p.mesh.rotation.z += dt * 4;
+        p.mesh.scale.setScalar(1 + Math.sin(p.age * 18) * 0.12);
+      }
 
       // 彈道拖尾：低機率逐幀拖 1 粒殘影（複用粒子池，不新建幾何／材質；低詳細級別減量）
       if (Math.random() < dt * (this.profile.highDetailVista ? 20 : 8)) {
@@ -3542,6 +3589,12 @@ export class TideGameEngine {
         this.zones.splice(i, 1);
         continue;
       }
+      // 範圍光環呼吸脈動＋緩慢旋轉（純視覺，不影響傷害判定）
+      const zonePulse = 0.8 + 0.2 * Math.sin(this.elapsedSec * 5 + i * 1.1);
+      const zoneMat = z.mesh.material as THREE.MeshBasicMaterial;
+      zoneMat.opacity = (z.isMine ? 0.65 : 0.34) * zonePulse;
+      z.mesh.scale.setScalar(z.radius * (0.97 + 0.03 * Math.sin(this.elapsedSec * 3.2 + i * 0.7)));
+      z.mesh.rotation.y += dt * (z.isMine ? 2.2 : 0.45);
 
       if (z.isMine) {
         const triggered = this.enemies.some((e) => !e.dying && Math.hypot(e.x - z.x, e.z - z.z) < 2.1);
@@ -3579,6 +3632,11 @@ export class TideGameEngine {
       pk.age += dt;
       pk.mesh.rotation.y += dt * 3.2;
       pk.mesh.position.y = 0.45 + Math.sin(pk.age * 4) * 0.12;
+      const pickupColor = pk.kind === 'heart' ? 0x4ade80 : pk.kind === 'cr' ? 0xfbbf24 : 0x38bdf8;
+      // 掉落物呼吸縮放：修復心臟脈動更明顯，其餘輕微起伏
+      const pkScale =
+        pk.kind === 'heart' ? 1 + Math.sin(pk.age * 9) * 0.16 : 1 + Math.sin(pk.age * 5) * 0.06;
+      pk.mesh.scale.setScalar(pkScale);
 
       const dx = this.px - pk.x;
       const dz = this.pz - pk.z;
@@ -3589,6 +3647,10 @@ export class TideGameEngine {
         pk.z += (dz / (dist || 1)) * pull;
         pk.mesh.position.x = pk.x;
         pk.mesh.position.z = pk.z;
+        // 磁吸飛行拖尾（複用粒子池，低機率逐幀）
+        if (Math.random() < dt * 16) {
+          this.particles.burst(pk.x, 0.5, pk.z, 1, pickupColor, 0.6, 0.08, 0.2, 0);
+        }
       }
 
       if (dist < 1.05) {
@@ -3609,7 +3671,6 @@ export class TideGameEngine {
           this.spawnCombatPopup(this.px, 2.0, this.pz, `+${pk.value}`, 'heal');
         }
         // 拾取爆開粒子（複用粒子池，顏色依掉落類型）
-        const pickupColor = pk.kind === 'heart' ? 0x4ade80 : pk.kind === 'cr' ? 0xfbbf24 : 0x38bdf8;
         this.particles.burst(pk.x, 0.55, pk.z, 8, pickupColor, 3.2, 0.13, 0.32, 5);
         this.combatGroup.remove(pk.mesh);
         this.pickups.splice(i, 1);
@@ -3630,12 +3691,33 @@ export class TideGameEngine {
       return;
     }
     pod.group.rotation.y += dt * 0.9;
+    // 迫降下落（二次加速）→ 落地擠壓回彈（純視覺，不影響佔領判定）
+    if (pod.dropTimer > 0) {
+      pod.dropTimer = Math.max(0, pod.dropTimer - dt);
+      const fall = 1 - pod.dropTimer / pod.dropDuration;
+      pod.group.position.y = (1 - fall) * (1 - fall) * 9;
+      if (pod.dropTimer <= 0) {
+        pod.group.position.y = 0;
+        pod.landPulse = 0.28;
+        this.spawnShockwave(pod.x, pod.z, 0.6, 3.4, 0x22d3ee, 0.32);
+        this.particles.burst(pod.x, 0.35, pod.z, 20, 0x94a3b8, 7.2, 0.22, 0.45, 9);
+        this.particles.burst(pod.x, 0.5, pod.z, 10, 0x22d3ee, 5.5, 0.16, 0.35, 6);
+        this.trauma = Math.min(1, this.trauma + 0.14);
+      }
+    } else if (pod.landPulse > 0) {
+      pod.landPulse = Math.max(0, pod.landPulse - dt);
+      const squash = Math.sin((pod.landPulse / 0.28) * Math.PI) * 0.16;
+      pod.group.scale.set(1 + squash, 1 - squash, 1 + squash);
+    }
     const dx = this.px - pod.x;
     const dz = this.pz - pod.z;
     const inZone = dx * dx + dz * dz <= 3.2 * 3.2;
     if (inZone) {
       pod.progress = Math.min(1, pod.progress + dt / pod.duration);
-      (pod.ring.material as THREE.MeshBasicMaterial).opacity = 0.45 + pod.progress * 0.5;
+      (pod.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(
+        1,
+        0.45 + pod.progress * 0.5 + Math.sin(this.elapsedSec * 9) * 0.1,
+      );
       if (pod.progress >= 1) {
         const reward = pod.rewardKind;
         const px = pod.x;
@@ -3678,13 +3760,18 @@ export class TideGameEngine {
 
   private updateBeams(dt: number) {
     for (let i = this.beams.length - 1; i >= 0; i--) {
-      this.beams[i].life -= dt;
-      if (this.beams[i].life <= 0) {
-        this.combatGroup.remove(this.beams[i].line);
-        this.beams[i].line.geometry.dispose();
-        (this.beams[i].line.material as THREE.Material).dispose();
+      const b = this.beams[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        this.combatGroup.remove(b.line);
+        b.line.geometry.dispose();
+        (b.line.material as THREE.Material).dispose();
         this.beams.splice(i, 1);
+        continue;
       }
+      // 電弧高頻抖動淡出（每幀隨機透明度，模擬放電閃爍）
+      const bm = b.line.material as THREE.LineBasicMaterial;
+      bm.opacity = Math.max(0, b.life / b.maxLife) * (0.55 + 0.45 * Math.random());
     }
   }
 
