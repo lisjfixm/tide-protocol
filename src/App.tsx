@@ -35,6 +35,7 @@ import {
   saveProfile,
   selectOrUnlockClass,
   toggleEquipWeapon,
+  toggleWeaponPoolId,
   unlockSkillNode,
   upgradeAccessoryLevel,
   upgradeAllAffordableGear,
@@ -64,11 +65,25 @@ export default function App() {
       toastTimerRef.current = null;
     }, 2400);
   }, []);
-  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
+  const detectTouchControls = () => {
     if (typeof window === 'undefined') return false;
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     return coarse || window.innerWidth < 900 || (navigator.maxTouchPoints ?? 0) > 0;
+  };
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(() => {
+    if (typeof profile.touchControls === 'boolean') return profile.touchControls;
+    return detectTouchControls();
   });
+
+  // 存檔偏好變更（匯入／重置）時同步觸控介面；null 回到裝置能力自動偵測
+  useEffect(() => {
+    if (typeof profile.touchControls === 'boolean') {
+      setShowTouchControls(profile.touchControls);
+    } else {
+      setShowTouchControls(detectTouchControls());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.touchControls]);
 
   const commitProfile = useCallback((updater: (prev: MetaProfile) => MetaProfile) => {
     // 不在 setState updater 內執行持久化／引擎同步副作用，避免 React 重放 updater 時重複寫檔
@@ -224,8 +239,36 @@ export default function App() {
   }, [commitProfile]);
 
   const handleToggleTouchControls = useCallback(() => {
-    setShowTouchControls((v) => !v);
-  }, []);
+    const next = !showTouchControls;
+    setShowTouchControls(next);
+    commitProfile((p) => ({ ...p, touchControls: next }));
+  }, [showTouchControls, commitProfile]);
+
+  const handleFieldOfViewChange = useCallback(
+    (value: number) => {
+      commitProfile((prev) => ({
+        ...prev,
+        fieldOfView: Math.max(50, Math.min(110, Math.round(value))),
+      }));
+    },
+    [commitProfile],
+  );
+
+  const handleToggleWeaponPool = useCallback(
+    (weaponId: string) => {
+      commitProfile((prev) => {
+        const res = toggleWeaponPoolId(prev, weaponId);
+        if (!res.ok) {
+          pushToast(res.reason ?? '無法變更武器掉落池', 'neutral');
+          return prev;
+        }
+        const isDisabled = res.profile.disabledWeaponIds.includes(weaponId);
+        pushToast(isDisabled ? '已停用此武器的補給箱掉落。' : '已恢復此武器的補給箱掉落。');
+        return res.profile;
+      });
+    },
+    [commitProfile, pushToast],
+  );
 
   const handleSelectRegion = useCallback(
     (regionId: string, difficulty: DifficultyId) => {
@@ -495,6 +538,7 @@ export default function App() {
           onSelectRegion={handleSelectRegion}
           onToggleChallenge={handleToggleChallenge}
           onToggleWeapon={handleToggleWeapon}
+          onToggleWeaponPool={handleToggleWeaponPool}
           onUpgradeWeapon={handleUpgradeWeapon}
           onEquipArmor={handleEquipArmor}
           onUpgradeArmor={handleUpgradeArmor}
@@ -583,10 +627,12 @@ export default function App() {
           showTouchControls={showTouchControls}
           showRadar={profile.showRadar}
           showDamageNumbers={profile.showDamageNumbers}
+          fieldOfView={profile.fieldOfView ?? 52}
           onToggleVistaDetail={handleToggleVistaDetail}
           onToggleTouchControls={handleToggleTouchControls}
           onToggleRadar={handleToggleRadar}
           onToggleDamageNumbers={handleToggleDamageNumbers}
+          onFieldOfViewChange={handleFieldOfViewChange}
           onResume={() => engineRef.current?.togglePause()}
           onRestart={handleStart}
           onReturnTitle={() => engineRef.current?.returnToTitle()}

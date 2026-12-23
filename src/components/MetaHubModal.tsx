@@ -34,6 +34,7 @@ interface MetaHubModalProps {
   onSelectRegion: (regionId: string, difficulty: DifficultyId) => void;
   onToggleChallenge: (challengeId: string) => void;
   onToggleWeapon: (weaponId: string) => void;
+  onToggleWeaponPool: (weaponId: string) => void;
   onUpgradeWeapon: (weaponId: string) => void;
   onEquipArmor: (slot: ArmorSlot, armorId: string) => void;
   onUpgradeArmor: (armorId: string) => void;
@@ -66,6 +67,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
   onSelectRegion,
   onToggleChallenge,
   onToggleWeapon,
+  onToggleWeaponPool,
   onUpgradeWeapon,
   onEquipArmor,
   onUpgradeArmor,
@@ -198,6 +200,7 @@ export const MetaHubModal: React.FC<MetaHubModalProps> = ({
             <ArsenalPanel
               profile={profile}
               onToggleWeapon={onToggleWeapon}
+              onToggleWeaponPool={onToggleWeaponPool}
               onUpgradeWeapon={onUpgradeWeapon}
               onEquipArmor={onEquipArmor}
               onUpgradeArmor={onUpgradeArmor}

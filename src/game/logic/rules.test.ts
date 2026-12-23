@@ -9,7 +9,7 @@ import {
   type ModuleCardDef,
   type ChestTier,
 } from '../data/types';
-import { computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
+import { applyHalfStrengthStats, computeIncomingDamage, computeHitDamage, computePlayerStats } from './stats';
 import { BASE_TIER_WEIGHTS, computeTierWeights, getCardIntraWeight, rollModuleChoices, type ModulePoolState } from './modulePool';
 import { computeRunRewards, rollSupplyChest } from './chestLoot';
 import {
@@ -31,6 +31,7 @@ import {
   saveLoadoutPreset,
   selectOrUnlockClass,
   toggleEquipWeapon,
+  toggleWeaponPoolId,
   unlockSkillNode,
   upgradeAccessoryLevel,
   upgradeAllAffordableGear,
@@ -49,6 +50,13 @@ import {
   toggleDisabledModuleId,
 } from './modulePool';
 import { MODULE_CARDS } from '../data/modules';
+import {
+  getEnabledWeapons,
+  getWeaponPoolStatus,
+  sanitizeDisabledWeaponIds,
+  toggleDisabledWeaponId,
+  WEAPON_POOL_MIN,
+} from './weaponPool';
 import {
   applyChallengeRewardMultiplier,
   CHALLENGE_MAP,
@@ -69,7 +77,7 @@ import { buildSkillTreeGraph } from './skillTreeLayout';
 import { PENDING_SKILL_SUBTREES, SKILL_TREE_NODES } from '../data/skillTree';
 import { REGIONS, REGION_MAP } from '../data/regions';
 import { ARMOR_MAP, ACCESSORY_MAP, CHEST_ORDER } from '../data/equipment';
-import { WEAPON_MAP, getWeaponLevelStats } from '../data/weapons';
+import { WEAPON_MAP, WEAPONS, getWeaponLevelStats } from '../data/weapons';
 import { isUrbanCityRegion } from '../engine/horrorVista';
 import { previewStatsWithCard } from '../../components/ModuleSelectModal';
 
@@ -1733,4 +1741,147 @@ test('Round17: profile sanitize keeps module pool exclusions within limits', () 
   assert.equal(imported.ok, true);
   assert.equal(imported.profile!.disabledModuleIds.length, 3);
   assert.ok(imported.profile!.disabledModuleIds.every((id) => commonIds.includes(id)));
+});
+
+
+// ==================== Round 18 (v1.8.9) ====================
+
+test('Round18: POV You and Half Strength challenges carry GDD 11.5 multipliers', () => {
+  const pov = CHALLENGE_MAP.pov_you;
+  const half = CHALLENGE_MAP.half_strength;
+  assert.ok(pov && half);
+  assert.equal(pov.effect, 'pov_camera');
+  assert.equal(pov.multiplier, 1.1);
+  assert.equal(half.effect, 'half_strength');
+  assert.equal(half.multiplier, 1.25);
+  // 兩者皆為正向、不限區域
+  assert.equal(pov.negative, undefined);
+  assert.equal(half.negative, undefined);
+  assert.ok(getAvailableChallenges('outskirts_line').some((c) => c.id === 'pov_you'));
+  assert.ok(getAvailableChallenges('flooded_subway').some((c) => c.id === 'half_strength'));
+  assert.ok(Math.abs(computeChallengeMultiplier(['pov_you', 'half_strength'], 'outskirts_line') - 1.375) < 1e-9);
+  assert.equal(hasChallengeEffect(['pov_you'], 'outskirts_line', 'pov_camera'), true);
+  assert.equal(hasChallengeEffect(['half_strength'], 'outskirts_line', 'half_strength'), true);
+});
+
+test('Round18: applyHalfStrengthStats halves damage/size/speed/attackSpeed/luck/experience channels', () => {
+  const base = { ...BASE_PLAYER_STATS, damageMult: 2, payloadSize: 4, moveSpeedMult: 1.6, attackSpeedPct: 140, probeLuck: 80, dropLuck: 5 };
+  const half = applyHalfStrengthStats(base);
+  assert.equal(half.damageMult, 1);
+  assert.equal(half.payloadSize, 2);
+  assert.equal(half.moveSpeedMult, 0.8);
+  assert.equal(half.attackSpeedPct, 70);
+  assert.equal(half.probeLuck, 40);
+  assert.equal(half.dropLuck, 2.5);
+  // 不應改動輸入 stats（純函數）
+  assert.equal(base.damageMult, 2);
+  assert.equal(base.attackSpeedPct, 140);
+});
+
+test('Round18: weapon pool filter enforces GDD 11.8.1 minimum of 15 weapons', () => {
+  assert.equal(WEAPON_POOL_MIN, 15);
+  assert.equal(WEAPONS.length, 19);
+  assert.equal(getWeaponPoolStatus([]).available, 19);
+
+  // 未知 id 與重複會被過濾；上限為 19 − 15 = 4
+  const allIds = WEAPONS.map((w) => w.id);
+  const cleaned = sanitizeDisabledWeaponIds(['unknown', ...allIds, ...allIds]);
+  assert.equal(cleaned.length, 4);
+  assert.equal(getWeaponPoolStatus(cleaned).available, 15);
+
+  // 逐一停用非鎖定武器，到第 5 把應被拒絕
+  const locked = ['standard_blade', 'rail_bow'];
+  let ids: string[] = [];
+  let accepted = 0;
+  let rejected = 0;
+  for (const w of WEAPONS) {
+    const res = toggleDisabledWeaponId(ids, w.id, locked);
+    if (res.ok) {
+      ids = res.ids;
+      accepted += 1;
+    } else {
+      rejected += 1;
+    }
+  }
+  assert.equal(accepted, 4);
+  assert.ok(rejected > 0);
+  assert.equal(getWeaponPoolStatus(ids).available, 15);
+  // 已停用可恢復
+  const back = toggleDisabledWeaponId(ids, ids[0], locked);
+  assert.equal(back.ok, true);
+  assert.equal(back.ids.includes(ids[0]), false);
+});
+
+test('Round18: weapon pool rejects disabling an equipped weapon and restores it when re-equipped', () => {
+  const profile = createInitialProfile();
+  // 出戰中武器（standard_blade）不可停用
+  const lockedRes = toggleWeaponPoolId(profile, 'standard_blade');
+  assert.equal(lockedRes.ok, false);
+  assert.deepEqual(lockedRes.profile.disabledWeaponIds, []);
+
+  // 未出戰但已持有的武器可停用
+  const ownedProfile = { ...profile, ownedWeapons: { ...profile.ownedWeapons, shard_knife: { level: 1, copies: 1 } } };
+  const disabledRes = toggleWeaponPoolId(ownedProfile, 'shard_knife');
+  assert.equal(disabledRes.ok, true);
+  assert.deepEqual(disabledRes.profile.disabledWeaponIds, ['shard_knife']);
+
+  // 裝備該武器會自動從停用清單移除
+  const equipped = toggleEquipWeapon(disabledRes.profile, 'shard_knife');
+  assert.deepEqual(equipped.equippedWeaponIds, ['standard_blade', 'rail_bow', 'shard_knife']);
+  assert.deepEqual(equipped.disabledWeaponIds, []);
+});
+
+test('Round18: profile sanitize clamps weapon pool exclusions and new preference fields', () => {
+  const base = createInitialProfile();
+  const raw = JSON.stringify({
+    ...base,
+    disabledWeaponIds: ['standard_blade', ...WEAPONS.map((w) => w.id), 'nope'],
+    touchControls: true,
+    fieldOfView: 300,
+  });
+  const parsed = importProfileJson(raw);
+  assert.equal(parsed.ok, true);
+  assert.ok(parsed.profile);
+  const p = parsed.profile!;
+  // 出戰鎖武器被排除，且總停用數不超過 4
+  assert.equal(p.disabledWeaponIds.includes('standard_blade'), false);
+  assert.ok(p.disabledWeaponIds.length <= 4);
+  assert.equal(p.touchControls, true);
+  assert.equal(p.fieldOfView, 110);
+
+  const low = importProfileJson(JSON.stringify({ ...base, touchControls: null, fieldOfView: 10 }));
+  assert.equal(low.ok, true);
+  assert.equal(low.profile!.touchControls, null);
+  assert.equal(low.profile!.fieldOfView, 50);
+});
+
+test('Round18: disabled weapons never drop from supply chests', () => {
+  // 停用全部 4 把制式武器：即使 rng 決定制式稀有度，武器桶也為空，只能開出其他部位
+  const commonIds = WEAPONS.filter((w) => w.rarity === 'common').map((w) => w.id);
+  assert.equal(commonIds.length, 4);
+  assert.equal(getEnabledWeapons(commonIds).some((w) => w.rarity === 'common'), false);
+  for (let i = 0; i < 40; i++) {
+    const drop = rollSupplyChest('common', () => 0, commonIds);
+    assert.equal(commonIds.includes(drop.id), false);
+    assert.notEqual(drop.kind, 'weapon');
+  }
+  // openSupplyChest 走同一過濾鏈路
+  const profile = { ...createInitialProfile(), ownedChests: { ...createInitialProfile().ownedChests, common: 1 }, disabledWeaponIds: commonIds };
+  const res = openSupplyChest(profile, 'common', false, () => 0);
+  assert.equal(res.ok, true);
+  assert.ok(res.drop);
+  assert.equal(commonIds.includes(res.drop!.id), false);
+  assert.notEqual(res.drop!.kind, 'weapon');
+});
+
+test('Round18: streak date continuity is DST-safe across month/year boundaries', () => {
+  assert.equal(isPreviousDateKey('2026-03-08', '2026-03-09'), true);
+  assert.equal(isPreviousDateKey('2026-10-31', '2026-11-01'), true);
+  assert.equal(isPreviousDateKey('2026-12-31', '2027-01-01'), true);
+  assert.equal(isPreviousDateKey('2024-02-28', '2024-02-29'), true);
+  assert.equal(isPreviousDateKey('2024-02-29', '2024-03-01'), true);
+  assert.equal(isPreviousDateKey('2026-02-30', '2026-03-01'), false);
+  assert.equal(isPreviousDateKey('2026-03-09', '2026-03-08'), false);
+  assert.equal(isPreviousDateKey('2026-03-07', '2026-03-09'), false);
+  assert.equal(isPreviousDateKey('bad', '2026-03-09'), false);
 });

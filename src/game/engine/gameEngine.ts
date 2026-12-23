@@ -41,7 +41,7 @@ import {
   resolveEnemyPlayerSeparation,
   separateCircleBodies,
 } from '../logic/physics';
-import { computeHitDamage, computeIncomingDamage, computePlayerStats } from '../logic/stats';
+import { applyHalfStrengthStats, computeHitDamage, computeIncomingDamage, computePlayerStats } from '../logic/stats';
 import { SoundSynth } from './audio';
 import { InputHub } from './input';
 import {
@@ -189,6 +189,9 @@ interface SupplyPodEntity {
   kindLabel: string;
   life: number;
 }
+
+/** 被動來源（如備用核心反蝕爆發）的遙測桶，避免歸入無關武器 */
+const PASSIVE_DAMAGE_SOURCE = '__passive__';
 
 // 模組級預配置暫存向量（零 GC 主循環）
 const _camTarget = new THREE.Vector3();
@@ -612,6 +615,7 @@ export class TideGameEngine {
       primaryEl,
     );
     this.survivor.root.position.set(this.px, 0, this.pz);
+    this.survivor.root.scale.setScalar(1);
     this.combatGroup.add(this.survivor.root);
   }
 
@@ -1130,6 +1134,8 @@ export class TideGameEngine {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
       this.survivor.bodyPivot.scale.set(1, 1, 1);
+      // GDD 11.5.1.6 Half Strength：體型 ×0.5
+      this.survivor.root.scale.setScalar(this.hasChallenge('half_strength') ? 0.5 : 1);
       this.survivor.muzzleFlash.visible = false;
     }
 
@@ -1184,6 +1190,8 @@ export class TideGameEngine {
       this.survivor.root.position.set(0, 0, 0);
       this.survivor.bodyPivot.rotation.set(0, 0, 0);
       this.survivor.bodyPivot.scale.set(1, 1, 1);
+      // GDD 11.5.1.6 Half Strength：體型 ×0.5
+      this.survivor.root.scale.setScalar(this.hasChallenge('half_strength') ? 0.5 : 1);
       this.survivor.muzzleFlash.visible = false;
     }
     this.syncBodyState();
@@ -1393,6 +1401,9 @@ export class TideGameEngine {
     );
     if (this.hasChallenge('made_of_glass')) {
       this.stats.maxHealth = 1;
+    }
+    if (this.hasChallenge('half_strength')) {
+      this.stats = applyHalfStrengthStats(this.stats);
     }
     this.maxHp = this.stats.maxHealth;
     if (resetHp) {
@@ -1614,29 +1625,47 @@ export class TideGameEngine {
     }
     const introOffset = this.introCamTimer > 0 ? Math.pow(this.introCamTimer / 0.8, 2) * 7.5 : 0;
     const effDist = this.cameraDistance + introOffset;
-    const targetFov = this.dashTimer > 0 ? 57 : 52;
+    // GDD 11.10.1 鏡頭視野 FOV 50–110（預設 52）；衝刺時小幅擴張
+    const baseFov = Math.max(50, Math.min(110, this.profile.fieldOfView ?? 52));
+    const isPov = this.hasChallenge('pov_camera');
+    const targetFov = this.dashTimer > 0 && !isPov ? Math.min(110, baseFov + 5) : baseFov;
     if (Math.abs(this.bundle.camera.fov - targetFov) > 0.05) {
       this.bundle.camera.fov = THREE.MathUtils.lerp(this.bundle.camera.fov, targetFov, 1 - Math.exp(-12 * dt));
       this.bundle.camera.updateProjectionMatrix();
     }
 
-    const damp = 1 - Math.exp(-11.5 * dt);
-    const horiz = Math.cos(this.cameraPitch) * effDist;
-    const camY = Math.sin(this.cameraPitch) * effDist;
-    _camTarget.set(this.px, 1.3 + this.py * 0.25, this.pz);
-    _camDesired.set(
-      this.px + Math.sin(this.cameraYaw) * horiz,
-      camY + this.py * 0.35,
-      this.pz + Math.cos(this.cameraYaw) * horiz,
-    );
-    this.bundle.camera.position.lerp(_camDesired, damp);
-
     // 創傷平方衰減鏡頭震動
     const shakeScale = this.profile.screenShakeScale ?? 1;
-    if (this.trauma > 0.005 && shakeScale > 0) {
-      const shake = this.trauma * this.trauma * 0.65 * shakeScale;
-      this.bundle.camera.position.x += (Math.random() * 2 - 1) * shake;
-      this.bundle.camera.position.y += (Math.random() * 2 - 1) * shake * 0.6;
+    const shake = this.trauma > 0.005 && shakeScale > 0 ? this.trauma * this.trauma * 0.65 * shakeScale : 0;
+
+    if (isPov) {
+      // GDD 11.5.1.2 POV You：鏡頭鎖定第一人稱，沿軌道偏航方向前視
+      const eyeY = 1.62 + this.py * 0.25;
+      this.bundle.camera.position.set(
+        this.px + (Math.random() * 2 - 1) * shake,
+        eyeY + (Math.random() * 2 - 1) * shake * 0.6,
+        this.pz,
+      );
+      _camTarget.set(
+        this.px - Math.sin(this.cameraYaw) * 12,
+        eyeY - 0.06,
+        this.pz - Math.cos(this.cameraYaw) * 12,
+      );
+    } else {
+      const damp = 1 - Math.exp(-11.5 * dt);
+      const horiz = Math.cos(this.cameraPitch) * effDist;
+      const camY = Math.sin(this.cameraPitch) * effDist;
+      _camTarget.set(this.px, 1.3 + this.py * 0.25, this.pz);
+      _camDesired.set(
+        this.px + Math.sin(this.cameraYaw) * horiz,
+        camY + this.py * 0.35,
+        this.pz + Math.cos(this.cameraYaw) * horiz,
+      );
+      this.bundle.camera.position.lerp(_camDesired, damp);
+      if (shake > 0) {
+        this.bundle.camera.position.x += (Math.random() * 2 - 1) * shake;
+        this.bundle.camera.position.y += (Math.random() * 2 - 1) * shake * 0.6;
+      }
     }
     this.bundle.camera.lookAt(_camTarget);
 
@@ -3336,7 +3365,7 @@ export class TideGameEngine {
         this.particles.burst(this.px, 1.2, this.pz, 32, 0xfbbf24, 9, 0.28, 0.65, 5);
         for (const e of this.enemies) {
           if (!e.dying && Math.hypot(e.x - this.px, e.z - this.pz) < 12) {
-            this.damageEnemy(e, 30 * 3, 'standard_blade', 65);
+            this.damageEnemy(e, 30 * 3, PASSIVE_DAMAGE_SOURCE, 65);
           }
         }
         return;
@@ -3562,7 +3591,9 @@ export class TideGameEngine {
         this.sound.playPickup();
         let leveledUp = false;
         if (pk.kind === 'xp') {
-          const gain = Math.round(pk.value * (1 + this.stats.cacheRecoveryPct / 100));
+          const gain = Math.round(
+            pk.value * (1 + this.stats.cacheRecoveryPct / 100) * (this.hasChallenge('half_strength') ? 0.5 : 1),
+          );
           this.xp += gain;
           if (this.xp >= this.xpToNext) {
             leveledUp = true;
@@ -3874,6 +3905,10 @@ export class TideGameEngine {
         kills: this.weaponKillsMap[weaponId] ?? 0,
       }))
       .sort((a, b) => b.damage - a.damage);
+    const passiveTelemetry = {
+      damage: Math.round(this.weaponDamageMap[PASSIVE_DAMAGE_SOURCE] ?? 0),
+      kills: this.weaponKillsMap[PASSIVE_DAMAGE_SOURCE] ?? 0,
+    };
 
     const bossTotalHp = activeBosses.reduce((sum, b) => sum + Math.max(0, b.hp), 0);
     const bossTotalMaxHp = activeBosses.reduce((sum, b) => sum + b.maxHp, 0);
@@ -3963,6 +3998,7 @@ export class TideGameEngine {
       activeChallengeIds,
       weaponCooldownProgress,
       weaponTelemetry,
+      passiveTelemetry,
       combatPopups: this.combatPopups.map((p) => ({ ...p })),
       radar: this.phase === 'playing' ? this.buildRadarSnapshot() : null,
       acquiredModules: acquiredList,

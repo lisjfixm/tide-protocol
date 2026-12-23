@@ -29,6 +29,7 @@ import {
 } from '../game/logic/metaStore';
 import { evaluateLoadout } from '../game/logic/loadoutAdvisor';
 import { computePlayerStats } from '../game/logic/stats';
+import { getWeaponPoolStatus, WEAPON_POOL_MIN } from '../game/logic/weaponPool';
 import {
   AccessorySchematicSvg,
   ArmorSchematicSvg,
@@ -42,6 +43,7 @@ type ArsenalSubTab = 'weapons' | 'gear' | 'classes';
 interface ArsenalPanelProps {
   profile: MetaProfile;
   onToggleWeapon: (weaponId: string) => void;
+  onToggleWeaponPool?: (weaponId: string) => void;
   onUpgradeWeapon: (weaponId: string) => void;
   onEquipArmor: (slot: ArmorSlot, armorId: string) => void;
   onUpgradeArmor: (armorId: string) => void;
@@ -91,6 +93,7 @@ function getWeaponUpgradeCost(rarity: Rarity, level: number): number | null {
 export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
   profile,
   onToggleWeapon,
+  onToggleWeaponPool,
   onUpgradeWeapon,
   onEquipArmor,
   onUpgradeArmor,
@@ -163,6 +166,11 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
       : null;
   const isSelectedEquipped = profile.equippedWeaponIds.includes(activeWeaponId);
   const canEquipMore = profile.equippedWeaponIds.length < maxSlots;
+  const weaponPoolStatus = getWeaponPoolStatus(profile.disabledWeaponIds);
+  const isWeaponPoolDisabled = (profile.disabledWeaponIds ?? []).includes(activeWeaponId);
+  const canToggleWeaponPool = isWeaponPoolDisabled
+    ? true
+    : !isSelectedEquipped && weaponPoolStatus.available > WEAPON_POOL_MIN;
 
   const equippedHelmet = profile.equippedArmor.helmet
     ? ARMOR_MAP[profile.equippedArmor.helmet]
@@ -1126,6 +1134,39 @@ export const ArsenalPanel: React.FC<ArsenalPanelProps> = ({
                           已達最高階 Lv.11
                         </div>
                       )}
+                    </div>
+
+                    {/* GDD 11.8.1 武器池過濾：停用後補給箱不再開出；總池最低 15 把 */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 text-[10px] text-slate-400">
+                      <span>
+                        補給箱武器掉落池{' '}
+                        <b className="text-slate-200 font-mono tabular-nums">
+                          {weaponPoolStatus.available}/{weaponPoolStatus.total}
+                        </b>{' '}
+                        · 最低 {WEAPON_POOL_MIN} 把
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="toggle-weapon-pool"
+                        disabled={!canToggleWeaponPool}
+                        onClick={() => onToggleWeaponPool?.(activeWeaponId)}
+                        title={
+                          isWeaponPoolDisabled
+                            ? '恢復此武器進入補給箱掉落池'
+                            : isSelectedEquipped
+                              ? '此武器正於出戰配置中，請先卸下再停用'
+                              : weaponPoolStatus.available <= WEAPON_POOL_MIN
+                                ? `武器池最低需保留 ${WEAPON_POOL_MIN} 把`
+                                : '停用後補給箱不再開出此武器'
+                        }
+                        className={`px-2.5 py-1 text-[10px] font-semibold border cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${
+                          isWeaponPoolDisabled
+                            ? 'bg-sky-900/40 border-sky-600/60 text-sky-200 hover:bg-sky-800/50'
+                            : 'bg-[#1a2230] border-slate-600/80 text-slate-300 hover:bg-slate-700/60'
+                        }`}
+                      >
+                        {isWeaponPoolDisabled ? '恢復武器掉落' : '停用武器掉落'}
+                      </button>
                     </div>
 
                     {/* Section 33：Lv.1 -> Lv.11 完整成長曲線折疊預覽 */}

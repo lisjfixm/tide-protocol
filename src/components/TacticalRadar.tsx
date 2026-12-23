@@ -69,6 +69,11 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
         </span>
         <span className="tabular-nums text-slate-300">{enemyCount}敵 · [N]</span>
       </div>
+      <div className="px-2 py-0.5 border-b border-slate-800/70 flex items-center justify-center gap-2 text-[8px] font-mono text-slate-400">
+        <span className="inline-flex items-center gap-0.5"><i className="inline-block w-1.5 h-1.5 rounded-full bg-sky-400" />經驗</span>
+        <span className="inline-flex items-center gap-0.5"><i className="inline-block w-1.5 h-1.5 bg-amber-400" />信用</span>
+        <span className="inline-flex items-center gap-0.5"><i className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 ring-1 ring-green-100" />心跳</span>
+      </div>
       <svg
         width={size}
         height={size}
@@ -140,7 +145,12 @@ export const TacticalRadar: React.FC<TacticalRadarProps> = React.memo(({ radar, 
             return <circle key={idx} cx={ex} cy={ey} r={1.8} fill={colorblindMode ? '#f97316' : '#f87171'} fillOpacity="0.9" />;
           }
           if (ent.kind === 'heart') {
-            return <circle key={idx} cx={ex} cy={ey} r={1.8} fill="#22c55e" />;
+            return (
+              <g key={idx}>
+                <circle cx={ex} cy={ey} r={3.2} fill="#22c55e" fillOpacity="0.28" />
+                <circle cx={ex} cy={ey} r={2.3} fill="#22c55e" stroke="#dcfce7" strokeWidth="0.8" />
+              </g>
+            );
           }
           if (ent.kind === 'cr') {
             return <circle key={idx} cx={ex} cy={ey} r={1.4} fill="#fbbf24" fillOpacity="0.85" />;

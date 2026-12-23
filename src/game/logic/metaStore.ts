@@ -13,6 +13,7 @@ import { ARMOR_SLOTS, BASE_PLAYER_STATS, type ArmorSlot, type ChestTier, type Di
 import { WEAPON_MAP } from '../data/weapons';
 import { rollSupplyChest, type ChestDropResult } from './chestLoot';
 import { sanitizeDisabledModuleIds } from './modulePool';
+import { sanitizeDisabledWeaponIds, toggleDisabledWeaponId } from './weaponPool';
 import type { EquippedLoadout } from './stats';
 
 export interface RunHistoryEntry {
@@ -51,6 +52,8 @@ export interface MetaProfile {
   activeChallengeIds: string[];
   /** GDD 11.8.2 持久化升級卡池過濾：永久排除的模組卡 id（每稀有度保留最低池） */
   disabledModuleIds: string[];
+  /** GDD 11.8.1 持久化武器池過濾：停用的武器 id（總池最低保留 15 把） */
+  disabledWeaponIds: string[];
   unlockedSkillIds: string[];
   /** 已持有武器：id -> { level: 1..11, copies } */
   ownedWeapons: Record<string, { level: number; copies: number }>;
@@ -88,6 +91,10 @@ export interface MetaProfile {
   showRadar: boolean;
   /** 首次局內操作提示是否已關閉（一次性新手引導旗標） */
   seenFieldTips: boolean;
+  /** 觸控搖桿介面偏好；null 代表依裝置能力自動偵測 */
+  touchControls: boolean | null;
+  /** GDD 11.10.1 鏡頭視野 FOV（50–110） */
+  fieldOfView: number;
   lifetimeStats: {
     runs: number;
     victories: number;
@@ -121,6 +128,7 @@ export function createInitialProfile(): MetaProfile {
     selectedDifficulty: 'normal',
     activeChallengeIds: [],
     disabledModuleIds: [],
+    disabledWeaponIds: [],
     unlockedSkillIds: [],
     ownedWeapons: {
       standard_blade: { level: 1, copies: 1 },
@@ -169,6 +177,8 @@ export function createInitialProfile(): MetaProfile {
     showDamageNumbers: true,
     showRadar: true,
     seenFieldTips: false,
+    touchControls: null,
+    fieldOfView: 52,
     lifetimeStats: {
       runs: 0,
       victories: 0,
@@ -415,6 +425,7 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     selectedRegionId: safeRegionId,
     activeChallengeIds: sanitizeIdList(parsed.activeChallengeIds, CHALLENGE_MAP),
     disabledModuleIds: sanitizeDisabledModuleIds(parsed.disabledModuleIds),
+    disabledWeaponIds: sanitizeDisabledWeaponIds(parsed.disabledWeaponIds, finalWeaponIds),
     credits: Number.isFinite(Number(parsed.credits)) ? Math.max(0, Math.floor(Number(parsed.credits))) : base.credits,
     ownedWeapons,
     ownedArmors,
@@ -461,6 +472,10 @@ function mergeWithDefaults(parsed: Partial<MetaProfile>): MetaProfile {
     showDamageNumbers: Boolean(parsed.showDamageNumbers ?? base.showDamageNumbers),
     showRadar: Boolean(parsed.showRadar ?? base.showRadar),
     seenFieldTips: Boolean(parsed.seenFieldTips),
+    touchControls: typeof parsed.touchControls === 'boolean' ? parsed.touchControls : null,
+    fieldOfView: Number.isFinite(Number(parsed.fieldOfView))
+      ? Math.max(50, Math.min(110, Math.round(Number(parsed.fieldOfView))))
+      : base.fieldOfView,
     ownedChests: {
       ...base.ownedChests,
       ...Object.fromEntries(
@@ -641,7 +656,7 @@ export function openSupplyChest(
     nextChests[tier] -= 1;
   }
 
-  const drop = rollSupplyChest(tier, rng);
+  const drop = rollSupplyChest(tier, rng, profile.disabledWeaponIds);
   const nextWeapons = { ...profile.ownedWeapons };
   const nextArmors = { ...profile.ownedArmors };
   const nextAcc = { ...profile.ownedAccessories };
@@ -710,10 +725,23 @@ export function toggleEquipWeapon(profile: MetaProfile, weaponId: string): MetaP
   }
   const maxSlots = getMaxWeaponSlots(profile.unlockedSkillIds);
   if (profile.equippedWeaponIds.length >= maxSlots) return profile;
+  // 裝備停用中的武器時自動恢復其掉落池（出戰武器不允許留在停用清單）
+  const nextDisabled = (profile.disabledWeaponIds ?? []).filter((id) => id !== weaponId);
   return {
     ...profile,
     equippedWeaponIds: [...profile.equippedWeaponIds, weaponId],
+    disabledWeaponIds: nextDisabled,
   };
+}
+
+/** GDD 11.8.1 切換武器池停用狀態（正出戰武器鎖定；池最低 15 把） */
+export function toggleWeaponPoolId(
+  profile: MetaProfile,
+  weaponId: string,
+): { ok: boolean; profile: MetaProfile; reason?: string } {
+  const res = toggleDisabledWeaponId(profile.disabledWeaponIds, weaponId, profile.equippedWeaponIds);
+  if (!res.ok) return { ok: false, profile, reason: res.reason };
+  return { ok: true, profile: { ...profile, disabledWeaponIds: res.ids } };
 }
 
 /** 升級武器等級（I → XI，消耗信用點） */

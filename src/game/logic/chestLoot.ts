@@ -5,6 +5,7 @@ import { ACCESSORIES, ARMORS, SUPPLY_CHESTS } from '../data/equipment';
 import { DIFFICULTIES, REGION_MAP } from '../data/regions';
 import type { ChestTier, DifficultyId, Rarity } from '../data/types';
 import { WEAPONS } from '../data/weapons';
+import { getEnabledWeapons } from './weaponPool';
 
 export interface ChestDropResult {
   kind: 'weapon' | 'armor' | 'amulet' | 'ring';
@@ -14,7 +15,11 @@ export interface ChestDropResult {
 }
 
 /** 依 GDD 9.1.2 常規五箱掉率表抽取單次戰利品 */
-export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random): ChestDropResult {
+export function rollSupplyChest(
+  tier: ChestTier,
+  rng: () => number = Math.random,
+  disabledWeaponIds: readonly string[] = [],
+): ChestDropResult {
   // 防禦：未知 tier（異常配置）時以空表走全池首條目退避，避免讀到 undefined 的 dropRates
   const chest = SUPPLY_CHESTS[tier];
   const entries = chest ? (Object.entries(chest.dropRates) as [Rarity, number][]) : [];
@@ -35,15 +40,18 @@ export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random
     }
   }
 
+  // GDD 11.8.1：停用武器不進入掉落池
+  const enabledWeapons = getEnabledWeapons(disabledWeaponIds);
+
   // 在該稀有度內從武器 / 護甲 / 護符 / 戒指候選池抽選（優先給武器 45%、護甲 25%、護符 15%、戒指 15%）
-  let weaponPool = WEAPONS.filter((w) => w.rarity === pickedRarity);
+  let weaponPool = enabledWeapons.filter((w) => w.rarity === pickedRarity);
   let armorPool = ARMORS.filter((a) => a.rarity === pickedRarity);
   let amuletPool = ACCESSORIES.filter((a) => a.kind === 'amulet' && a.rarity === pickedRarity);
   let ringPool = ACCESSORIES.filter((a) => a.kind === 'ring' && a.rarity === pickedRarity);
 
   // 防禦：該稀有度四個桶位全空時（異常配置或缺項），退回全池任取，避免空指標崩潰
   if (weaponPool.length + armorPool.length + amuletPool.length + ringPool.length === 0) {
-    weaponPool = WEAPONS;
+    weaponPool = [...enabledWeapons];
     armorPool = ARMORS;
     amuletPool = ACCESSORIES.filter((a) => a.kind === 'amulet');
     ringPool = ACCESSORIES.filter((a) => a.kind === 'ring');
@@ -62,7 +70,7 @@ export function rollSupplyChest(tier: ChestTier, rng: () => number = Math.random
   const buckets = rawBuckets.filter((b) => b.items.length > 0);
   if (buckets.length === 0) {
     // 最後防線：理論不可達，回傳第一把制式武器避免拋錯
-    const fallback = WEAPONS[0];
+    const fallback = enabledWeapons[0] ?? WEAPONS[0];
     return { kind: 'weapon', id: fallback.id, name: fallback.name, rarity: fallback.rarity };
   }
 

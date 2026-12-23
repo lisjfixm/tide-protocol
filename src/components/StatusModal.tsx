@@ -17,10 +17,12 @@ interface StatusModalProps {
   showTouchControls: boolean;
   showRadar: boolean;
   showDamageNumbers: boolean;
+  fieldOfView: number;
   onToggleVistaDetail: () => void;
   onToggleTouchControls: () => void;
   onToggleRadar: () => void;
   onToggleDamageNumbers: () => void;
+  onFieldOfViewChange: (value: number) => void;
   onResume: () => void;
   onRestart: () => void;
   onReturnTitle: () => void;
@@ -33,10 +35,12 @@ export const StatusModal: React.FC<StatusModalProps> = ({
   showTouchControls,
   showRadar,
   showDamageNumbers,
+  fieldOfView,
   onToggleVistaDetail,
   onToggleTouchControls,
   onToggleRadar,
   onToggleDamageNumbers,
+  onFieldOfViewChange,
   onResume,
   onRestart,
   onReturnTitle,
@@ -134,7 +138,7 @@ export const StatusModal: React.FC<StatusModalProps> = ({
         </div>
 
         {/* 武器傷害占比分析條 */}
-        {snapshot.weaponTelemetry.some((w) => w.damage > 0) && (
+        {(snapshot.weaponTelemetry.some((w) => w.damage > 0) || (snapshot.passiveTelemetry?.damage ?? 0) > 0) && (
           <div className="bg-[#0a0e14] border border-slate-800 p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-slate-400 font-semibold">各武器傷害貢獻分析</span>
@@ -170,6 +174,24 @@ export const StatusModal: React.FC<StatusModalProps> = ({
                   </div>
                 );
               })}
+              {(snapshot.passiveTelemetry?.damage ?? 0) > 0 && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                    <span className="font-sans font-semibold text-violet-300">被動反蝕（模組來源）</span>
+                    <span className="text-slate-300">
+                      {snapshot.passiveTelemetry.damage.toLocaleString()} · {snapshot.passiveTelemetry.kills} 殺
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-slate-900 overflow-hidden">
+                    <div
+                      className="h-full bg-violet-400/80"
+                      style={{
+                        width: `${Math.min(100, (snapshot.passiveTelemetry.damage / totalWeaponDmg) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -230,6 +252,22 @@ export const StatusModal: React.FC<StatusModalProps> = ({
               active={showTouchControls}
               onClick={onToggleTouchControls}
             />
+            <label className="sm:col-span-2 bg-[#0a0e14] border border-slate-800/90 px-3 py-2 flex items-center gap-3 text-[11px] text-slate-300">
+              <span className="font-semibold whitespace-nowrap">鏡頭視野 FOV</span>
+              <input
+                type="range"
+                min={50}
+                max={110}
+                step={1}
+                value={Math.max(50, Math.min(110, fieldOfView))}
+                onChange={(e) => onFieldOfViewChange(Number(e.target.value))}
+                aria-label="鏡頭視野 FOV（50 至 110）"
+                className="flex-1 accent-amber-500 cursor-pointer"
+              />
+              <span className="font-mono tabular-nums text-amber-300 w-9 text-right">
+                {Math.max(50, Math.min(110, fieldOfView))}°
+              </span>
+            </label>
             <div className="sm:col-span-2 bg-[#0a0e14] border border-slate-800/90 px-3 py-2 text-[10px] font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
               <span><b className="text-slate-200">WASD</b> 移動</span>
               <span><b className="text-slate-200">Space</b> 跳躍</span>

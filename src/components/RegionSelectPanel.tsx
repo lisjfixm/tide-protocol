@@ -4,7 +4,7 @@
  * 右側：戰區地形簡報圖（純 inline SVG 戰術俯視藍圖）、邊界威脅與環境詳情、難度倍率矩陣、首領情報與一鍵部署
  */
 import React from 'react';
-import { CHALLENGES, getActiveChallenges, getAvailableChallenges } from '../game/data/challenges';
+import { computeChallengeMultiplier, getActiveChallenges, getAvailableChallenges } from '../game/data/challenges';
 import { SUPPLY_CHESTS } from '../game/data/equipment';
 import { DIFFICULTIES, REGIONS } from '../game/data/regions';
 import type { ChestTier, DifficultyId, RegionDef } from '../game/data/types';
@@ -193,10 +193,8 @@ export const RegionSelectPanel: React.FC<RegionSelectPanelProps> = ({
 
   const availableChallenges = getAvailableChallenges(selectedRegion.id);
   const activeChallengeIds = getActiveChallenges(profile.activeChallengeIds, selectedRegion.id).map((c) => c.id);
-  const challengeMultiplier = activeChallengeIds.reduce((acc, id) => {
-    const def = CHALLENGES.find((c) => c.id === id);
-    return def ? acc * def.multiplier : acc;
-  }, 1);
+  // 與引擎結算同源（共用 computeChallengeMultiplier），避免預估與實發漂移
+  const challengeMultiplier = computeChallengeMultiplier(activeChallengeIds, selectedRegion.id);
   const projectedCredits = Math.round(selectedRegion.baseCredits * diff.multiplier);
   const projectedChests = Object.entries(selectedRegion.baseChests).map(([tier, qty]) => ({
     tier: tier as ChestTier,

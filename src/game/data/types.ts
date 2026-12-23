@@ -556,6 +556,8 @@ export interface RunStatsSnapshot {
   activeChallengeIds: string[];
   weaponCooldownProgress: Record<string, number>;
   weaponTelemetry: WeaponTelemetryItem[];
+  /** 被動／模組來源傷害（如備用核心反蝕爆發），不計入武器占比 */
+  passiveTelemetry: { damage: number; kills: number };
   combatPopups: CombatPopupItem[];
   radar: RadarSnapshot | null;
   acquiredModules: { cardId: string; name: string; rarity: ModuleRarity; count: number }[];

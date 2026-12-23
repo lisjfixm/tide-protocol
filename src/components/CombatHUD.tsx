@@ -121,14 +121,29 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
   const mm = String(Math.floor(snapshot.elapsedSec / 60)).padStart(2, '0');
   const ss = String(snapshot.elapsedSec % 60).padStart(2, '0');
 
+  // 浮字重疊錯位：同位置附近的浮字逐條下移，避免大群體傷害數字疊在一起
+  const popupStackOffsets: number[] = [];
+  for (let i = 0; i < snapshot.combatPopups.length; i++) {
+    const cur = snapshot.combatPopups[i];
+    let overlap = 0;
+    for (let j = 0; j < i; j++) {
+      const prev = snapshot.combatPopups[j];
+      if (Math.abs(prev.sx - cur.sx) < 2.6 && Math.abs(prev.sy - cur.sy) < 3.2) overlap += 1;
+    }
+    popupStackOffsets.push(Math.min(overlap, 4) * 10);
+  }
+  const hasNegativeChallenge = (snapshot.activeChallengeIds ?? []).some(
+    (id) => CHALLENGE_MAP[id]?.negative === true,
+  );
+
   return (
     <div className="fixed inset-0 z-10 pointer-events-none select-none">
       {/* 極簡戰鬥浮字覆蓋層（零遮擋、自動上浮淡出） */}
       {showDamageNumbers && snapshot.phase === 'playing' && snapshot.combatPopups.length > 0 && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden">
-          {snapshot.combatPopups.map((p) => {
+          {snapshot.combatPopups.map((p, popupIdx) => {
             const alpha = Math.max(0, 1 - p.age / 0.85);
-            const rise = p.age * 26;
+            const rise = p.age * 26 + (popupStackOffsets[popupIdx] ?? 0);
             const color =
               p.kind === 'crit'
                 ? '#fbbf24'
@@ -324,14 +339,24 @@ export const CombatHUD: React.FC<CombatHUDProps> = ({
         {(snapshot.activeChallengeIds?.length ?? 0) > 0 && (
           <div
             data-testid="hud-challenge-badge"
-            className="bg-[#160f08]/90 border border-amber-600/70 px-2.5 py-1 text-[10px] sm:text-[11px] font-mono text-amber-200 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-full"
+            className={`px-2.5 py-1 text-[10px] sm:text-[11px] font-mono flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 max-w-full border ${
+              hasNegativeChallenge
+                ? 'bg-[#0c1520]/90 border-sky-600/70 text-sky-200'
+                : 'bg-[#160f08]/90 border-amber-600/70 text-amber-200'
+            }`}
           >
-            <span className="text-amber-400 font-bold">挑戰修飾符</span>
+            <span className={`font-bold ${hasNegativeChallenge ? 'text-sky-400' : 'text-amber-400'}`}>
+              挑戰修飾符
+            </span>
             {snapshot.activeChallengeIds.map((id, i) => {
               const def = CHALLENGE_MAP[id];
               if (!def) return null;
               return (
-                <span key={id}>
+                <span
+                  key={id}
+                  title={def.description}
+                  className={def.negative ? 'text-sky-300' : 'text-amber-200'}
+                >
                   {i > 0 ? ' + ' : ' '}
                   {def.name} ×{def.multiplier}
                 </span>

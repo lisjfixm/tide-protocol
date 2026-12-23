@@ -240,3 +240,25 @@ export function computeIncomingDamage(params: {
   const finalDamage = Math.max(1, Math.round(rawDamage * (1 - reduction)));
   return { evaded: false, finalDamage, thornsReflect };
 }
+
+/**
+ * GDD 11.5.1.6 挑戰修飾符「Half Strength」：傷害／體型／移速／攻速／運氣／經驗獲取全部 ×0.5。
+ * - 傷害：damageMult ×0.5
+ * - 體型：payloadSize ×0.5（引擎同時把角色模型縮放 ×0.5）
+ * - 移速：moveSpeedMult ×0.5
+ * - 攻速：attackSpeedPct ×0.5
+ * - 運氣：probeLuck 與 dropLuck ×0.5
+ * - 經驗獲取：引擎於 XP 拾取時另行 ×0.5
+ * 回傳新物件，不改動輸入 stats。
+ */
+export function applyHalfStrengthStats(stats: PlayerStats): PlayerStats {
+  return {
+    ...stats,
+    damageMult: stats.damageMult * 0.5,
+    payloadSize: stats.payloadSize * 0.5,
+    moveSpeedMult: stats.moveSpeedMult * 0.5,
+    attackSpeedPct: stats.attackSpeedPct * 0.5,
+    probeLuck: stats.probeLuck * 0.5,
+    dropLuck: stats.dropLuck * 0.5,
+  };
+}

@@ -6,6 +6,8 @@
 import type { ChestTier } from './types';
 
 export type ChallengeEffect =
+  | 'pov_camera'
+  | 'half_strength'
   | 'reverse_controls'
   | 'single_weapon'
   | 'double_trouble'
@@ -28,6 +30,14 @@ export interface ChallengeDef {
 
 export const CHALLENGES: readonly ChallengeDef[] = [
   {
+    id: 'pov_you',
+    name: '第一人稱',
+    codeName: 'POV You',
+    description: '鏡頭鎖定第一人稱視角',
+    effect: 'pov_camera',
+    multiplier: 1.1,
+  },
+  {
     id: 'dizzy_swarm',
     name: '暈眩尸潮',
     codeName: 'Dizzy Swarm',
@@ -42,6 +52,14 @@ export const CHALLENGES: readonly ChallengeDef[] = [
     description: '只能使用出戰欄首位的一把武器',
     effect: 'single_weapon',
     multiplier: 1.2,
+  },
+  {
+    id: 'half_strength',
+    name: '半副身手',
+    codeName: 'Half Strength',
+    description: '傷害、體型、移速、攻速、運氣、經驗獲取全部 ×0.5',
+    effect: 'half_strength',
+    multiplier: 1.25,
   },
   {
     id: 'double_trouble',

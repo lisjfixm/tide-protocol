@@ -113,12 +113,32 @@ export function getNextStreakTier(currentDays: number): number | null {
   return STREAK_TIER_DAYS.find((d) => d > currentDays) ?? null;
 }
 
-/** 判斷 prevKey 是否為 currKey 的前一日（YYYY-MM-DD，UTC 曆法計算避免時區誤差） */
+/**
+ * 將日期鍵（曆法標籤 YYYY-MM-DD）轉為連續日序。
+ * 僅以 UTC 日曆做整數日數換算，不經本地時區加減，因此不受 DST 23/25 小時日影響；
+ * 同時驗證日期真實存在（例如 2 月 30 日視為無效）。
+ */
+function toCalendarDayNumber(key: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const ms = Date.UTC(year, month - 1, day);
+  const probe = new Date(ms);
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+    return null;
+  }
+  return Math.floor(ms / 86400000);
+}
+
+/** 判斷 prevKey 是否為 currKey 的前一日（YYYY-MM-DD，本地曆法日序差，DST 安全） */
 export function isPreviousDateKey(prevKey: string, currKey: string): boolean {
-  const prev = /^\d{4}-\d{2}-\d{2}$/.test(prevKey) ? Date.parse(`${prevKey}T00:00:00Z`) : NaN;
-  const curr = /^\d{4}-\d{2}-\d{2}$/.test(currKey) ? Date.parse(`${currKey}T00:00:00Z`) : NaN;
-  if (!Number.isFinite(prev) || !Number.isFinite(curr)) return false;
-  return curr - prev === 86400000;
+  const prev = toCalendarDayNumber(prevKey);
+  const curr = toCalendarDayNumber(currKey);
+  if (prev === null || curr === null) return false;
+  return curr - prev === 1;
 }
 
 function hashDateKey(dateKey: string): number {
